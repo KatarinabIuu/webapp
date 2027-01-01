@@ -23,7 +23,7 @@ window.drawBasementCrawl = (() => {
     skin.fillStyle=shade;
     skin.fillRect(0,0,96,384);
     skin.globalCompositeOperation='destination-in';
-    const seam=skin.createLinearGradient(0,0,0,34);
+    const seam=skin.createLinearGradient(0,0,0,24);
     seam.addColorStop(0,'transparent');
     seam.addColorStop(1,'black');
     skin.fillStyle=seam;
@@ -90,19 +90,30 @@ window.drawBasementCrawl = (() => {
       ])
     };
     const body=parts.abdomen.getContext('2d');
+    body.globalCompositeOperation='source-atop';
     const shade=body.createRadialGradient(653,404,64,653,440,159);
     shade.addColorStop(0,'transparent');
     shade.addColorStop(.68,'#28160054');
     shade.addColorStop(1,'#100c04d9');
     body.fillStyle=shade;
     body.fillRect(475,343,365,265);
+    // A soft rim of the existing mantle overlaps the proximal third of
+    // the nearest roots. No rectangular outline around the jaw or the arms.
+    const mantle=makeSurface(160,148);
+    mantle.drawImage(parts.abdomen,246,159,160,148,0,0,160,148);
+    const soft=mantle.createRadialGradient(80,73,15,80,73,66);
+    soft.addColorStop(0,'#000');soft.addColorStop(.61,'#000b');
+    soft.addColorStop(1,'#0000');
+    mantle.globalCompositeOperation='destination-in';
+    mantle.fillStyle=soft;mantle.fillRect(0,0,160,148);
+    parts.mantle=mantle.canvas;
     cache.set(sprite,parts);
     return parts;
   }
 
   // A sloping shoulder, rounded knee, bowed shank and hooked tip. Project
   // the joints first, then wrap the original arm skin along the silhouette.
-  const radius=[29,35,39,41,40,39,39,40,42,43,43,44,47,51,55,58,59,57,54,48,41,32,23,14,8,2];
+  const radius=[47,46,44,41,40,39,39,40,42,43,43,44,47,51,55,58,59,57,54,48,41,32,23,14,8,2];
   const texel=[0,12,24,34,43,50,56,62,69,76,83,92,105,122,140,161,181,204,226,248,271,294,317,340,363,384];
   function leg(ctx,skin,{root,knee,ankle,tip,size,depth,grab,side}) {
     const points=[root];
@@ -132,6 +143,14 @@ window.drawBasementCrawl = (() => {
         points[i].y+=extend*(root.y*s*s*s+y-points[i].y);
       }
     }
+    // When a leg swings through profile its projected knee can double
+    // back. Relax the centreline without moving the attachment or planted tip.
+    let prev=points[0];
+    for(let i=1;i<points.length-1;i++) {
+      const b=points[i],c=points[i+1],w=i<12?.245:.17;
+      points[i]={x:b.x+w*(prev.x+c.x-2*b.x),y:b.y+w*(prev.y+c.y-2*b.y)};
+      prev=b;
+    }
     const rim=[];
     for(let i=0;i<points.length;i++){
       const p=points[Math.max(i-1,0)], q=points[Math.min(i+1,points.length-1)];
@@ -143,7 +162,22 @@ window.drawBasementCrawl = (() => {
     ctx.beginPath();
     for(let i=0;i<points.length;i++) ctx.lineTo(points[i].x+rim[i].x,points[i].y+rim[i].y);
     for(let i=points.length-1;i>=0;i--) ctx.lineTo(points[i].x-rim[i].x,points[i].y-rim[i].y);
+    ctx.closePath();
+    // Use a round contour at sharp crests. A ribbon alone collapses if
+    // its projected tangent reverses, e.g. a knee facing the camera.
+    const crests=[];
+    for(let i=2;i<17;i++){
+      const p=points[i],a=rim[i-1],b=rim[i+1],r=size*radius[i];
+      if(a.x*b.x+a.y*b.y>.73*r*r)continue;
+      ctx.moveTo(p.x+r,p.y);
+      ctx.arc(p.x,p.y,r,0,tau);
+      crests.push(i);
+    }
     ctx.clip();
+    for(const i of crests) {
+      const p=points[i],r=size*radius[i];
+      ctx.drawImage(skin,0,texel[i]-14,96,28,p.x-r,p.y-r,r*2,r*2);
+    }
     for(let i=0;i<points.length-1;i++) {
       const p=points[i],q=points[i+1];
       const x=q.x-p.x,y=q.y-p.y,d=Math.max(.01,Math.hypot(x,y));
@@ -200,7 +234,7 @@ window.drawBasementCrawl = (() => {
       const grab=i===0 ? ramp(reach,side<0 ? .075 : .14,side<0 ? .96 : 1) : 0;
       const spread=fx*(1+run*.146);
       const tip=project(side*(spread-(82-141*run)*lift),fz+stride,lift*(199+127*run));
-      const root=project(side*77,fz*.15+thrust,709-bob-i*8);
+      const root=project(side*(63+i*4),fz*.13+thrust,714-bob-i*10);
       root.x+=rock;
       const knee=project(side*(kx+lift*55+run*104),kz+stride*.3+thrust,ky+lift*(124+88*run)-bob*.54);
       const ankle=project(side*(spread+62-lift*(38-66*run)),fz+stride*.86,267+lift*(158+109*run));
@@ -209,16 +243,16 @@ window.drawBasementCrawl = (() => {
     return list.sort((a,b)=>a.depth-b.depth);
   }
 
-  return function drawBasementCrawl(ctx,sprite,phase,lunge,direction=0,headTurn=direction,run=0,rush=0,action=null,weight=1) {
+  return function drawBasementCrawl(ctx,sprite,phase,lunge,direction=0,headTurn=direction,run=0,rush=0,action=null,weight=1,roar=0) {
     if(!sprite.naturalWidth) return;
     const parts=separate(sprite);
     const reach=clamp01(lunge),t=phase*tau;
     // Fold low on impact, spring forward off alternating diagonals, then
     // throw the shell out ahead of the abdomen. The eyes track the player.
     const drive=Math.sin(2*t-.27);
-    const thrust=run*(114-68*drive)*(1-reach);
+    const thrust=run*(114-68*drive)*(1-reach)+48*roar;
     const rock=Math.sin(t)*(31+run*29)*(1-reach)+(action?.x||0);
-    const bob=(Math.cos(2*t+.45)*26-9+run*(122+88*drive))*(1-reach)+(action?.y||0);
+    const bob=(Math.cos(2*t+.45)*26-9+run*(122+88*drive))*(1-reach)+(action?.y||0)-68*roar;
     ctx.save();
     ctx.scale(1/1140,1/1140);
     const limbs=legs(phase,direction,action?0:reach,bob,rock,run,rush,thrust,action?.32:weight);
@@ -235,20 +269,21 @@ window.drawBasementCrawl = (() => {
     ctx.restore();
     for(const limb of limbs) if(limb.depth>=0) draw(limb);
 
-    ctx.translate(rock+thrust*Math.sin(direction)*1.23,-754+bob+run*36);
-    ctx.rotate((.068+.128*run)*Math.sin(t+.51)*(1-reach)+.11*Math.sin(headTurn-direction)+(action?.turn||0));
-    const size=1.17+.15*reach+.16*run;
+    ctx.save();
+    ctx.translate(rock+thrust*Math.sin(direction),-699+bob);
+    ctx.rotate(.075*Math.sin(t+.11));
+    ctx.drawImage(parts.mantle,-180,-172,360,333);
+    ctx.restore();
+
+    ctx.translate(rock+thrust*Math.sin(direction)*1.18,-750+bob+run*32-8*roar);
+    ctx.rotate((.068+.128*run)*Math.sin(t+.51)*(1-reach)+.11*Math.sin(headTurn-direction)+(action?.turn||0)+roar*.223);
+    const size=1.17+.15*reach+.16*run+.096*roar;
     ctx.scale(size,size);
     ctx.translate(Math.sin(headTurn)*43,0);
-    let turned=false;
-    if(Math.abs(headTurn)>.45 && typeof drawSquidAngle==='function'){
-      ctx.save();
-      ctx.translate(0,-117);
-      turned=drawSquidAngle(ctx,headTurn)!==false;
-      ctx.restore();
-    }
-    if(!turned){
-      const gape=.012+.018*(1+Math.sin(2*t))+.156*reach+run*(.154-.076*drive)*(1-reach)+(action?.open||0);
+    const turned=typeof drawSquidAngle==='function' ? ramp(Math.abs(headTurn),.30,.72) : 0;
+    const angled=turned && directionPose('basement',0);
+    if(!angled || turned<1){
+      const gape=.012+.018*(1+Math.sin(2*t))+.156*reach+run*(.154-.076*drive)*(1-reach)+(action?.open||0)+.235*roar;
       const width=28+126*gape;
       ctx.drawImage(parts.throat,5-width,-220,width*2,224);
       for(const side of [-1,1]){
@@ -256,6 +291,11 @@ window.drawBasementCrawl = (() => {
         ctx.drawImage(side<0?parts.jawL:parts.jawR,-653,-390,1264,1264);
         ctx.restore();
       }
+    }
+    if(angled) {
+      ctx.globalAlpha*=turned;
+      ctx.translate(0,-117);
+      drawSquidAngle(ctx,headTurn);
     }
     ctx.restore();
   };

@@ -73,6 +73,11 @@ class SoundEngine {
     this.masterGain.gain.value = this.muted ? 0 : 0.9;
     this.masterGain.connect(compressor);
 
+    if(typeof CreatureAudio!=='undefined' && typeof fieldClips!=='undefined') {
+      this.creature=new CreatureAudio(this.ctx,this.masterGain);
+      this.creature.prime();
+    }
+
     this.bgmGain = this.ctx.createGain();
     this.bgmGain.gain.setValueAtTime(0.039, this.ctx.currentTime);
     this.bgmGain.connect(this.masterGain);
@@ -268,6 +273,7 @@ class SoundEngine {
 
   setMuted(muted) {
     this.muted = muted;
+    if(muted)this.creature?.pause();
     if (this.masterGain) this.masterGain.gain.setTargetAtTime(muted ? 0 : .9, this.ctx.currentTime, .012);
     for (const media of this.effects) media.muted = muted;
   }
@@ -288,6 +294,7 @@ class SoundEngine {
   }
 
   resetEffects() {
+    this.creature?.reset();
     this.stopFinal();
     this.stopSad();
     this.stopJumpscare();
@@ -309,6 +316,7 @@ class SoundEngine {
   }
 
   stopBGM() {
+    this.creature?.reset();
     this.bgmNodes.forEach(n => {
       try { n.stop(); n.disconnect(); } catch (e) {}
     });

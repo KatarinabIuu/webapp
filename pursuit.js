@@ -78,18 +78,24 @@ function shadowAt(ctx,x,y,rx,ry,opacity) {
   ctx.restore();
 }
 
+// 270 ms discovery. The head leads, the torso recovers more slowly.
+function noticePulse(remaining=0) {
+  return ramp(.27-remaining,0,.089)*ramp(remaining,0,.181);
+}
+
 let walkerLayer;
 function drawWalker(ctx,profile,stalker,time,distance,light=.85,body=0,attack=0,headAngle=body) {
   const turn=Math.sin(body);
-  const reaction=attack?0:stalker.reaction;
   const {kind}=profile, chasing=stalker.mode==='chase'||stalker.mode==='extract';
+  const reaction=chasing&&!attack?stalker.reaction:0;
   const crawler=kind==='restaurant', basement=kind==='basement';
   const step=stepNumber(kind,stalker.strideTravel ?? stalker.travel)+attack*.64;
   const closing=chasing&&!reaction?ramp(1.4-distance,0,.56):0;
   const grab=chasing&&!reaction?ramp(.86-distance,0,.46):0;
   const rush=clamp01(stalker.rush||0);
-  const run=chasing&&!reaction ? .64+.36*rush : 0;
   const weight=attack?1:stalker.strideWeight??1;
+  // Transfer weight onto the leading foot before the first sprint pose.
+  const run=chasing&&!reaction ? (.64+.36*rush)*ramp(weight,0,.85) : 0;
   if(!attack)shadowAt(ctx,0,0,basement?.5:crawler?.41:.33,.072,.83);
   // One map tile corresponds to 116 texels at close range. In the distance
   // sample down smoothly to avoid a shimmer on the silhouette while turning.
@@ -105,7 +111,7 @@ function drawWalker(ctx,profile,stalker,time,distance,light=.85,body=0,attack=0,
     ink.translate(0,.009*closing);
     ink.rotate(.037*turn);
     ink.scale(size,size);
-    drawBasementCrawl(ink,sprite,step/2,.26*closing+.48*grab,body,headAngle,run,rush,null,weight);
+    drawBasementCrawl(ink,sprite,step/2,.26*closing+.48*grab,body,headAngle,run,rush,null,weight,noticePulse(reaction));
   } else if(!creatureRig.walk(ink,kind,step,run,rush,closing,grab,time,reaction,body,headAngle,distance,weight)) {
     // A late atlas must not make the enemy invisible.
     if(sprite.naturalWidth)ink.drawImage(sprite,-.47,-.94,.94,.94);

@@ -156,6 +156,7 @@ function placePlayer(from) {
 }
 
 function changeRoom(id) {
+  audio.creature?.reset();
   if(shelter)leaveShelter(true);
   const from=level?.id;
   clearTimeout(roomTimer); roomTimer=null;
@@ -232,6 +233,7 @@ function updateHud() {
 
 function caught() {
   if(!canExplore())return;
+  audio.creature?.reset();
   const pulled=shelter?.spot.kind;
   if(pulled)leaveShelter(true);
   gameState.isJumpscarePlaying=true;
@@ -319,8 +321,10 @@ function stepWorld(dt) {
     const hunting=enemy.mode==='chase'||enemy.mode==='extract';
     const kind=encounters[roomMonsters[level.id]].kind;
     const step=Math.floor(stepNumber(kind,enemy.strideTravel ?? enemy.travel));
-    if(step!==lastStep) {
-      lastStep=step;
+    const stepped=step!==lastStep;
+    lastStep=step;
+    const heard=audio.creature?.update(kind,enemy,player,dt,stepped,audio.muted);
+    if(stepped && !heard) {
       const pan=(dy*Math.cos(player.a)-dx*Math.sin(player.a))/Math.max(.01,d);
       const intensity=(enemy.visible?1:.58)*Math.min(1,1.95/(.6+d));
       audio.playFootstep(kind,pan,intensity);
@@ -338,7 +342,7 @@ function stepWorld(dt) {
 let lastFrame=0,slowFrames=0;
 function loop(now) {
   requestAnimationFrame(loop);
-  if(!canExplore()) {lastFrame=now;return;}
+  if(!canExplore()) {audio.creature?.pause();lastFrame=now;return;}
   const delta=now-lastFrame;
   if(delta<1000/62) return;
   lastFrame=now;

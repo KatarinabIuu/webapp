@@ -63,6 +63,8 @@ class Stalker {
   reset() {
     this.active = this.visible = this.caught = false;
     this.mode = 'idle';
+    // Count actual discoveries, including witnessed or failed hides.
+    this.notices = 0;
     this.x = this.y = this.a = this.travel = this.strideTravel = this.strideWeight = 0;
     this.facing = this.headFacing = this.reaction = 0;
     this.memory = this.listen = this.scan = this.rush = 0;
@@ -221,7 +223,7 @@ class Stalker {
     if (seen && this.target(spot.cx+spot.dx*.48,spot.cy+spot.dy*.48)) {
       this.mode='extract';
       this.investigate=-1;
-      if (!pursuit) this.reaction=.27;
+      if (!pursuit) {this.reaction=.27;this.notices++;}
       return true;
     }
     this.rush=0;
@@ -329,6 +331,7 @@ class Stalker {
     if (h.gap>.15+1e-9 || exhausted) {
       this.peek=null;
       h.returning=false;
+      this.notices++;
       this.mode='extract';
       this.target(h.x+h.dx*.48,h.y+h.dy*.48);
       return;
@@ -502,7 +505,10 @@ class Stalker {
     this.inspectCooldown=Math.max(0,this.inspectCooldown-dt);
     if (seen) {
       // Stop mid-step. The head whips around first and the shoulders follow.
-      if (this.mode !== 'chase') this.reaction = .27;
+      if (this.mode !== 'chase') {
+        this.reaction = .27;
+        this.notices++;
+      }
       this.mode = 'chase';
       this.memory = 1.65;
       this.target(player.x,player.y);

@@ -32,12 +32,19 @@ function directionPose(kind,index) {
 
 function drawSquidAngle(ctx,angle) {
   const yaw=Math.abs(angle);
-  const cell=directionPose('basement',yaw<1.1?0:yaw<2.08?1:2);
-  if(!cell)return false;
+  const profile=ramp(yaw,.86,1.38),rear=ramp(yaw,1.86,2.36);
+  const first=profile<1?0:1;
+  const mix=first===0?profile:rear;
+  const from=directionPose('basement',first),to=directionPose('basement',first+1);
+  if(!from||!to)return false;
   ctx.save();
   ctx.scale(angle>0?-1:1,1);
   const width=190-12*Math.abs(Math.sin(angle));
-  ctx.drawImage(cell.image,-width/2,-126,width,254);
+  if(mix<1)ctx.drawImage(from.image,-width/2,-126,width,254);
+  if(mix>0){
+    ctx.globalAlpha*=mix;
+    ctx.drawImage(to.image,-width/2,-126,width,254);
+  }
   ctx.restore();
   return true;
 }

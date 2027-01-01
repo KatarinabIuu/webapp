@@ -55,7 +55,7 @@ for(const dialog of [help,atlas,puzzleDialog]) {
 byId('pause-btn').onclick=pausePlay;
 window.addEventListener('blur',()=>{releaseControls();if(canExplore())pausePlay();});
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden)releaseControls();
+  if(document.hidden){audio.creature?.pause();releaseControls();}
   else if(shelter && enemy.peek)shelter.resume=.65;
 });
 document.addEventListener('keyup',e=>{

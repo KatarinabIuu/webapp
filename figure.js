@@ -1,4 +1,4 @@
-// Texture the moving parts from the original front, profile and back sheets.
+// Use the original front, profile and back sheets for the face and grip poses.
 // The rig operates in three axes: right, up and towards the observer.
 // 500 units = one grid tile. Canvas draws only the final projected pieces.
 const creatureRig=(()=>{
@@ -27,6 +27,11 @@ const creatureRig=(()=>{
   // to *joints*, never as a shear or vertical scale on the finished body.
   function stage(ctx,angle,eye,focal) {
     const layers=[];
+    let surface;
+    function skin(kind) {
+      surface=creatureSkin(kind,{ctx,project});
+      return surface.strand;
+    }
     function project(v) {
       const [x,y,z]=yaw(v,angle);
       const k=focal/Math.max(.59*focal,focal-z);
@@ -35,6 +40,7 @@ const creatureRig=(()=>{
     function layer(depth,draw) {layers.push({depth,draw});}
     function finish() {
       layers.sort((a,b)=>a.depth-b.depth);
+      if(surface)return surface.draw(layers);
       for(const entry of layers)entry.draw(ctx);
     }
     function ground(v,rx,ry,alpha=.74) {
@@ -52,84 +58,34 @@ const creatureRig=(()=>{
         c.restore();
       });
     }
-    function link(tex,a,b,r1,r2,bias=0,shade=false) {
-      const u=project(a),v=project(b),dx=v.x-u.x,dy=v.y-u.y;
-      const l=Math.hypot(dx,dy);
-      const top=r1*u.k,bottom=r2*v.k;
-      // Keep the rounded ends at full size when a forearm points at the
-      // camera. Only the distance between their centres foreshortens.
-      const width=Math.max(top,bottom)*2;
-      const image=shade?tex.dark:tex.image;
-      layer((u.z+v.z)*.5+bias,c=>{
-        c.save();
-        c.translate(u.x,u.y);
-        c.rotate(Math.atan2(-dx,dy));
-        const h=tex.image.height;
-        c.drawImage(image,0,0,tex.image.width,tex.a,-width*.5,-top,width,top+.8);
-        if(l>0)c.drawImage(image,0,tex.a,tex.image.width,h-tex.a-tex.b,
-          -width*.5,-.6,width,l+1.2);
-        c.drawImage(image,0,h-tex.b,tex.image.width,tex.b,-width*.5,l-.8,width,bottom+.8);
-        c.restore();
-      });
-    }
-    return {project,layer,finish,ground,piece,link,angle,ctx};
+    return {project,layer,finish,ground,piece,skin,angle,ctx};
   }
 
   const specs={
     library:{
-      patch:[147,116,40],
       // Source, centre, contour in source pixels, crop radius.
       face:[0,114,72,'M63 43Q64 -5 113 0Q153 4 154 65L167 143Q163 173 140 151L96 112Q63 92 63 43Z',96],
       profile:[1,94,51,'M50 64Q51 2 102 4Q149 4 129 55Q103 71 95 95L83 124L73 107L67 81Z',76],
       back:[2,164,42,'M127 63Q121 -3 160 0Q205 0 201 62L161 81Z',49],
       hand:[0,18,298,'M4 279L34 274L44 302L74 344L61 402H6L0 311Z',119],
       fist:[1,46,235,'M40 211L69 220L68 300L49 329L2 334L0 258Z',104],
-      heel:[2,179,414,'M161 388H192L217 461L148 462Z',58],
-      foot:[0,90,413,'M76 391H108L112 477L38 480L49 441Z',78],
-      boot:[1,117,373,'M99 344H139L150 418H8L26 379Z',115],
-      // source, start/end in atlas, start/end radii.
-      chest:[2,161,97,161,188,57,41],
-      neck:[1,159,68,106,69,31,19],
-      upper:[0,67,114,29,195,20,11],
-      lower:[1,149,149,59,215,14,9],
-      thigh:[1,245,166,135,220,31,21],
-      shin:[1,135,222,121,362,19,12],
+      // Two bone lengths followed by the root, joint and end radii.
       arm:[101,110,20,13,9],leg:[122,129,32,19,12],hip:44,shoulder:72
     },
     restaurant:{
-      patch:[171,128,52],
       face:[0,251,117,'M158 105Q161 2 251 2Q340 6 347 102Q341 185 267 246Q167 201 158 105Z',136],
       profile:[1,111,80,'M53 67Q69 -2 111 2Q148 1 173 44L156 139Q133 178 81 165Z',106],
       back:[2,188,50,'M119 56Q133 -9 192 0Q243 6 256 55L225 84L164 95Z',89],
       hand:[0,79,242,'M46 217Q70 193 99 209L135 247L190 276L187 343H1V248Z',113],
       fist:[1,89,226,'M84 187L147 217L90 297H0V226Z',110],
-      heel:[2,229,308,'M207 283H251L260 343H190Z',63],
-      foot:[2,163,304,'M137 287L190 280L193 348H110L115 330Z',61],
-      boot:[1,255,242,'M243 217L289 218L282 279H193L200 244Z',70],
-      chest:[2,201,103,193,196,90,78],
-      neck:[1,225,115,120,104,72,62],
-      upper:[1,223,112,176,182,37,27],
-      lower:[1,180,178,104,225,31,24],
-      thigh:[2,154,196,144,259,36,26],
-      shin:[2,144,249,166,306,25,16],
       arm:[108,123,37,27,24],leg:[82,81,39,27,16],hip:56,shoulder:83
     },
     exit:{
-      patch:[157,90,71],
       face:[0,199,100,'M99 96Q108 1 184 1Q284 -4 303 87Q306 171 232 203Q144 222 113 152Z',116],
       profile:[1,123,84,'M58 51Q70 1 133 2L188 22L159 118Q129 174 81 150L68 142L74 96Z',102],
       back:[2,194,49,'M137 53Q153 -7 196 1Q245 5 252 62L192 84Z',74],
       hand:[0,37,304,'M6 286L64 277L102 311L98 383L35 397L0 351Z',108],
       fist:[1,79,207,'M6 209Q44 168 111 176L122 231L45 262L9 249Z',98],
-      heel:[2,245,409,'M208 376H276L289 463H203Z',72],
-      foot:[0,150,417,'M107 397H193L205 491H97Z',89],
-      boot:[1,340,409,'M312 386L379 379L391 417L343 451H273V422Z',80],
-      chest:[2,193,128,195,213,94,81],
-      neck:[2,192,119,187,55,83,63],
-      upper:[1,208,117,186,190,51,40],
-      lower:[1,182,186,96,207,38,29],
-      thigh:[1,246,245,274,311,48,42],
-      shin:[1,284,321,340,398,43,34],
       arm:[103,111,52,40,31],leg:[108,105,48,43,33],hip:53,shoulder:90
     }
   };
@@ -148,10 +104,10 @@ const creatureRig=(()=>{
     if(!cells.every(Boolean))return null;
     const spec=specs[kind];
     const result={kind,...spec};
-    for(const key of ['face','profile','back','hand','fist','foot','boot','heel']) {
+    for(const key of ['face','profile','back','hand','fist']) {
       const [i,x,y,path,r]=spec[key],c=makeSurface(2*r,2*r);
       c.translate(r-x,r-y);c.clip(new Path2D(path));c.drawImage(cells[i].image,0,0);
-      if(['hand','foot','boot','heel','fist'].includes(key)) {
+      if(key==='hand'||key==='fist') {
         const side=key==='fist';
         const edge=c.createLinearGradient(x+(side?r*.31:0),y-(side?0:r*.35),x,y);
         edge.addColorStop(0,'transparent');edge.addColorStop(1,'black');
@@ -159,25 +115,6 @@ const creatureRig=(()=>{
         c.fillRect(x-r,y-r,2*r,2*r);
       }
       result[key]={...lit(c.canvas),x:r,y:r};
-    }
-    for(const key of ['chest','neck','upper','lower','thigh','shin']) {
-      const [i,x,y,x2,y2,a,b]=spec[key],dx=x2-x,dy=y2-y;
-      const half=Math.max(a,b),len=Math.round(Math.hypot(dx,dy)),height=a+b+len;
-      const c=makeSurface(half*2,height);
-      c.translate(half,a);
-      c.beginPath();c.arc(0,0,a,pi,2*pi);
-      c.quadraticCurveTo((a+b)*.51,len*.42,b,len);
-      c.arc(0,len,b,0,pi);
-      c.quadraticCurveTo(-(a+b)*.45,len*.54,-a,0);c.closePath();c.clip();
-      const [tx,ty,sw]=spec.patch;
-      c.drawImage(cells[2].image,tx,ty,sw,sw,-half,-a,2*half,height);
-      c.save();c.rotate(Math.atan2(dx,dy));
-      c.drawImage(cells[i].image,-x,-y);c.restore();
-      const shade=c.createLinearGradient(-half,0,half,0);
-      shade.addColorStop(0,'#07060861');shade.addColorStop(.38,'#ffeaca13');
-      shade.addColorStop(.7,'#18110913');shade.addColorStop(1,'#09070869');
-      c.fillStyle=shade;c.fillRect(-half,-a,2*half,height);
-      result[key]={...lit(c.canvas),a,b};
     }
     if(portraits[kind].image)cached=result;
     return result;
@@ -249,6 +186,78 @@ const creatureRig=(()=>{
     return part;
   }
 
+  // Draw the sole, instep and toes in the same space as the ankle.
+  // Flex around the ankle during the swing, keeping the sole flat in stance.
+  function plant(curve,kind,side,id,ankle,pitch,forward,hipTurn) {
+    const big=kind==='exit',low=kind==='restaurant';
+    const angle=.12*side+.34*hipTurn;
+    const a=pitch*(.33+.68*Math.tanh(forward/75));
+    const sole=(x,y,z)=>add(ankle,yaw([side*x,y*cos(a)+z*sin(a),z*cos(a)-y*sin(a)],angle));
+    if(big) {
+      curve(id,[ankle,sole(0,-8,-4),sole(0,-10,24),sole(0,-17,49)],
+        [31,34,34,27]);
+      for(const x of [-20,0,20])curve(id,
+        [sole(x,-28,-14),sole(x,-29,30),sole(x,-29,57-Math.abs(x)*.18)],[15,16,15]);
+      return;
+    }
+    const f=low?.61:1;
+    const ball=sole(0,-31*f,55*f);
+    curve(id,[ankle,sole(0,-21*f,-4*f),sole(0,-26*f,22*f),ball],
+      low?[16,14,13,12]:[12,18,16,15]);
+    const count=low?3:5;
+    for(let j=0;j<count;j++){
+      const s=j/(count-1)-.5,x=s*(low?31:48);
+      const len=(97-.9*j-22*s*s)*f;
+      const r=low?8:7.8-.43*j;
+      curve(id,[ball,sole(x*.85,-33*f,65*f),sole(x,-37*f,len-13),sole(x,-38*f,len)],
+        [13,r*1.3,r,r*.78]);
+    }
+  }
+
+  // Each row of fingers curls from the same palm. Project the knuckles
+  // and tips separately so the silhouette also works nearly edge-on.
+  function palm(curve,kind,side,id,wrist,roll,grip,reach) {
+    const big=kind==='exit',low=kind==='restaurant';
+    const size=1+.11*grip+(low?.12:.19)*reach;
+    const yawAngle=side*(low?.06:-.14-.51*grip);
+    const point=(x,y,z)=>{
+      const p=side*x*cos(roll)+y*sin(roll),q=y*cos(roll)-side*x*sin(roll);
+      return add(wrist,mul(yaw([p,q,z],yawAngle),size));
+    };
+    if(low) {
+      const centre=point(0,-19,28);
+      curve(id,[wrist,centre,point(0,-31,40)],[27,31,24]);
+      for(let j=0;j<4;j++){
+        const x=(j-1.5)*30,f=1-Math.abs(j-1.5)*.21;
+        const hinge=point(x*1.04,-25,64*f);
+        curve(id,[centre,point(x*.79,-21,42*f),hinge],[19,17,14.8],j*11);
+        curve(5+j,[hinge,point(x*1.19,-37,82*f),point(x*1.26,-54,90*f),
+          point(x*1.23,-69,88*f-13*grip)],[14.7,11,7.2,2.8],j*8);
+      }
+    }else if(big) {
+      const centre=point(1,-23,10);
+      curve(id,[wrist,centre,point(1,-36,16)],[33,34,29]);
+      for(let j=-1;j<=1;j++) {
+        const x=j*24;
+        curve(id,[centre,point(x,-38,27),point(x,-61,40),
+          point(x-7,-78,51),point(x-19,-83,44-15*grip)],[21,15,14,12,7]);
+      }
+      curve(id,[centre,point(-29,-21,37),point(-43,-30,57),point(-46,-48,60)],
+        [24,16,13,7]);
+    }else {
+      const centre=point(-3,-28,11);
+      curve(id,[wrist,centre,point(-6,-40,14)],[11,16,13]);
+      for(let j=-1;j<=1;j++) {
+        const x=j*14,h=j===0?7:-6;
+        curve(id,[centre,point(x-4,-42,16),point(x*1.26-10,-66,27),
+          point(x*1.34-16,-83-h,35),point(x*1.37-29,-96-h,39+grip*13)],
+          [9,6.6,6.3,4.7,1.6],j*13);
+      }
+      curve(id,[centre,point(-24,-28,17),point(-41,-38,29),point(-47,-56,43)],
+        [11,8,6,1.8]);
+    }
+  }
+
   // All joints below are in the actor's local coordinates. The gaze turns
   // independently from the collar, which turns independently from the hips.
   function figure(s,r,state) {
@@ -257,16 +266,22 @@ const creatureRig=(()=>{
     const crawler=r.kind==='restaurant', heavy=r.kind==='exit';
     const view=s.angle, look=signedAngle(view+gaze), bearing=Math.abs(look);
     const [face,scale,flip]=turnFace(r,look);
-    const girth=crawler?89:heavy?102:62;
-    const bodyWidth=crawler?78:heavy?86:45;
+    const girth=crawler?85:heavy?92:58;
+    const bodyWidth=crawler?71:heavy?76:44;
     const [humerus,forearm,shoulder,elbow,wrist]=r.arm;
     const [femur,tibia,thigh,knee,shin]=r.leg;
     const nape=ramp(bearing,1.39,2.86);
     const crown=add(head,[0,(heavy?57:crawler?21:33)*nape,0]);
-    const neck=mix(crown,chest,heavy?.48:.24);
+    const neck=mix(crown,chest,heavy?.40:.21);
     const reach=state.reach||0;
-    s.link(r.chest,chest,pelvis,girth,bodyWidth);
-    s.link(r.neck,chest,neck,crawler?75:heavy?85:29,crawler?68:heavy?67:22,1);
+    const strand=s.skin(r.kind);
+    const waist=add(mix(chest,pelvis,.61),[0,-6,heavy?18:-9]);
+    strand(0,[chest,mix(chest,waist,.5),waist,pelvis],
+      [girth,girth*.96,bodyWidth*(heavy?1.12:.93),bodyWidth]);
+    strand(0,[chest,neck],[crawler?74:heavy?81:32,crawler?65:heavy?68:24],45);
+    // Broad collar and hips connect both limbs through the trunk.
+    const collar=add(chest,yaw([0,heavy?5:0,-12],twist));
+    const seat=add(pelvis,yaw([0,-4,-8],hips));
     s.piece(face,crown,tilt,scale*(1+effort*.044),flip,
       83-102*ramp(bearing,.59,2.53)+(state.faceBias||0));
     for(const side of [-1,1]) {
@@ -274,37 +289,47 @@ const creatureRig=(()=>{
       const foot=feet[i],hand=hands[i];
       const hip=add(pelvis,yaw([side*r.hip,-4,0],hips));
       const root=add(chest,yaw([side*r.shoulder,-side*r.shoulder*sin(bank),0],twist));
-      const armFar=sin(view+twist)*side>.32;
-      const legFar=sin(view+hips)*side>.42;
       const rise=foot[1], footZ=foot[2]-hip[2];
       const low=state.squat||0;
       const kneePoint=bend(hip,foot,femur,tibia,yaw([side*(crawler?1.25:heavy?.51:.16)+side*low,.1,1],hips));
       const armPole=state.poles?.[i]||[side*(crawler?.53:.48),crawler?.92:heavy?-.65:-.82,-1.02];
       const mid=bend(root,hand,humerus,forearm,yaw(armPole,twist));
       const grasp=state.grip?.[i]||0;
-      const bias=hand[2]>chest[2]+50?21:0;
-      const sideView=Math.abs(sin(view))>.67;
-      const heel=sideView?r.boot:cos(view)<0?r.heel:r.foot;
       const movingFoot=state.footTurn?.[i]||0;
-      const footScale=sideView?(heavy?1.12:crawler?.95:1.13):cos(view)<0?(crawler?.89:heavy?1.04:1.18):(heavy?.87:crawler?.91:.93);
-      const footRoll=sideView?movingFoot*(sin(view)<0?1:-1):side*(.08+.05*footZ/110);
-      const swing=hand[2]-root[2];
-      const grip=sideView ||heavy&&grasp>.5;
-      const claws=grip?r.fist:r.hand;
-      const rotation=(state.claw?.[i]??0)+(sideView?-.3*sin(view):-.09*side);
-      const recoil=state.clawScale?.[i]||1;
-      const clawScale=(crawler?.84:heavy?.96:1)*recoil*(1+grasp*.12+reach*.26);
-      const shoeZ=legFar?-16:5;
-      s.ground(foot,heavy?61:46,14,.8*clamp01(1-(rise-27)/90));
-      s.link(r.thigh,hip,kneePoint,thigh,knee,shoeZ,legFar);
-      s.link(r.shin,kneePoint,foot,knee,shin,shoeZ+1,legFar);
-      s.piece(heel,foot,footRoll,footScale,sideView?(sin(view)>0?-1:1):-side,shoeZ+4,legFar);
-      const armZ=armFar?-26:6;
-      s.link(r.upper,root,mid,shoulder,elbow,armZ,armFar);
-      s.link(r.lower,mid,hand,elbow,wrist,armZ+2+bias,armFar&&swing<40);
-      const flip=grip?(sideView?(sin(view)>0?-1:1):-side):-side;
-      s.piece(claws,hand,rotation,clawScale,flip,armZ+5+bias+(state.clawBias?.[i]||0),
-        armFar&&swing<20);
+      // Let the wrist follow the projected forearm. Ease into the old
+      // authored pose for planted talons and a closed grip.
+      const elbowScreen=s.project(mid),wristScreen=s.project(hand);
+      const curl=Math.atan2(elbowScreen.x-wristScreen.x,
+        Math.max(36,wristScreen.y-elbowScreen.y));
+      const flex=crawler?clamp01((hand[1]-75)/54)*.18:heavy?.23:.32;
+      const rotation=(state.claw?.[i]??0)-.09*side
+        +curl*flex*(1-grasp);
+      s.ground(add(foot,[0,0,crawler?13:heavy?19:26]),heavy?64:54,14,.8*clamp01(1-(rise-27)/90));
+      const inner=add(mix(hip,kneePoint,.29),[0,0,6]);
+      const calf=add(mix(kneePoint,foot,.34),[0,0,-5]);
+      const id=3+i;
+      strand(0,[seat,hip],[bodyWidth*.86,thigh*.94],90);
+      strand(id,[hip,inner,mix(hip,kneePoint,.73),kneePoint,calf,mix(kneePoint,foot,.8),foot],
+        [thigh*.91,thigh*.98,knee*1.08,knee*.9,knee*1.024,shin*.96,shin],i*13);
+      plant(strand,r.kind,side,id,foot,movingFoot,footZ,hips);
+      const delt=mix(root,mid,.185);
+      strand(0,[collar,mix(collar,root,.69),root],[girth*.70,shoulder*1.155,shoulder*1.025],37);
+      strand(1+i,[root,delt,mix(root,mid,.54),mid,mix(mid,hand,.26),mix(mid,hand,.79),hand],
+        [shoulder,shoulder*1.02,shoulder*.88,elbow*.91,elbow*1.095,wrist*.91,wrist*1.16],i*19);
+      if(state.clawBias) {
+        // In the fixed shot each gripping hand must cover the actor at
+        // the authored contact point, independently of camera depth.
+        const armFar=sin(view+twist)*side>.32;
+        const sideView=Math.abs(sin(view))>.67;
+        const closed=sideView||heavy&&grasp>.5;
+        const flip=sideView?(sin(view)>0?-1:1):-side;
+        const bias=(armFar?-21:11)+wrist*.62+(hand[2]>chest[2]+50?21:0);
+        const scale=(crawler?.84:heavy?.96:1)*(1+grasp*.12+reach*.26);
+        s.piece(closed?r.fist:r.hand,hand,rotation,scale,flip,bias+state.clawBias[i],
+          armFar&&hand[2]-root[2]<20);
+      }else{
+        palm(strand,r.kind,side,1+i,hand,rotation,grasp,reach);
+      }
       if(crawler&&hand[1]<140)s.ground(hand,79,13,.63*clamp01((140-hand[1])/65));
     }
   }
@@ -315,7 +340,9 @@ const creatureRig=(()=>{
     const beat=step%1,stance=(heavy?.59:.57)-run*(heavy?.18:.205);
     const load=sin(pi*clamp01(beat/.44))*weight,float=sin(pi*ramp(beat,.43,1))*weight;
     const air=run*float;
-    const ready=sin(pi*clamp01(reaction/.27));
+    // During the same tick as the call, the head snaps ahead of the
+    // shoulders. The ribs expand, the arms flare, then the animal drives off.
+    const ready=noticePulse(reaction);
     const length=strideLength[kind]*1000*(run?1.17+.31*rush:1)*weight;
     const breath=sin(time*3.7);
     const rock=(heavy?18:12)*sway*(1-grab);
@@ -323,18 +350,18 @@ const creatureRig=(()=>{
     const height=(crawler?139:heavy?212:263)-dip+air*(heavy?22:crawler?16:37);
     const drive=run*(1-closing*.5), roll=(.054+.11*run)*wave;
     const forward=crawler?178:heavy?43:45;
-    const lean=run*(crawler?31:heavy?44:62)+closing*37;
+    const lean=run*(crawler?31:heavy?44:62)+closing*37+ready*(crawler?17:heavy?-21:-14);
     const pelvis=[rock,height,crawler?-132:-9];
-    const lift=height+(crawler?65:heavy?124:101)-dip*.5-run*(crawler?18:29)-closing*(crawler?12:41)+2.7*breath;
+    const lift=height+(crawler?65:heavy?124:101)-dip*.5-run*(crawler?18:29)-closing*(crawler?12:41)+3.4*breath+ready*(crawler?25:heavy?31:23);
     const chest=[rock*.55+9*wave,lift,pelvis[2]+forward+lean];
     const neck=crawler?78:heavy?52:64;
     const faceHeight=crawler?7:heavy?33:35;
-    const head=add(chest,yaw([sway*4,faceHeight+ready*11+breath*3+grab*28,
-      neck+19*closing+48*grab],look*.68));
+    const head=add(chest,yaw([sway*4,faceHeight+ready*(crawler?18:heavy?12:26)+breath*3+grab*28,
+      neck+19*closing+48*grab+ready*(crawler?11:20)],look*.68));
     const state={pelvis,chest,head,feet:[],hands:[],footTurn:[],claw:[],grip:[],
       gaze:look,twist:-.24*wave*(1+drive),hips:.19*wave,
-      bank:roll,tilt:(heavy?.07:.11)*sway-.18*ready+(crawler?.065:.04)*breath,
-      effort:drive,reach:grab,squat:closing*(heavy?.36:.14)};
+      bank:roll,tilt:(heavy?.07:.11)*sway+(crawler?.19:heavy?-.095:-.27)*ready+(crawler?.065:.04)*breath,
+      effort:drive+.75*ready,reach:grab,squat:closing*(heavy?.36:.14)};
     for(const side of [-1,1]) {
       const cycle=(step*.5+(side>0?.5:0))%1;
       const f=clamp01((cycle-stance)/(1-stance)),lift=sin(pi*f)*weight;
@@ -343,7 +370,7 @@ const creatureRig=(()=>{
       const foot=[side*((crawler?77:heavy?66:43)+closing*27+lift*12),
         ankle+lift*(crawler?40:heavy?52:61)*(1+.63*run),z*(crawler?.78:heavy?.84:.96)-(crawler?124:0)];
       state.feet.push(foot);
-      state.footTurn.push(lift*(.26+run*.46)+.2*load);
+      state.footTurn.push(lift*(.26+run*.46));
       const reach=side*wave;
       let hand;
       if(crawler) {
@@ -360,8 +387,13 @@ const creatureRig=(()=>{
           chest[2]+(heavy?76:98)*reach*(1+.64*run)+run*26];
         state.claw.push(side*(.18-.57*run*bend));
       }
+      hand[0]+=side*ready*(crawler?16:heavy?24:39);
+      hand[1]+=ready*(crawler?17:heavy?31:46);
+      hand[2]+=ready*(crawler?19:heavy?39:22);
       const seize=ramp(closing,side<0?.17:.37,1);
       const target=add(head,[side*(143-30*grab),-82+109*grab+side*9,155+32*grab]);
+      // Lift the planted claws before stretching across the ground plane.
+      if(crawler)target[1]=Math.max(target[1],98+37*grab);
       state.hands.push(mix(hand,target,seize));
       state.grip.push(seize);
       state.claw[state.claw.length-1]+=side*.44*seize;
