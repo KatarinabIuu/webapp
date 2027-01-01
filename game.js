@@ -287,11 +287,13 @@ function stepWorld(dt) {
     if(enemy.update(dt,player,fast)) { caught();return; }
     const dx=enemy.x-player.x,dy=enemy.y-player.y,d=Math.hypot(dx,dy);
     const hunting=enemy.mode==='chase';
-    if(enemy.travel-lastStep>(hunting?.66:.77)) {
-      lastStep=enemy.travel;
+    const kind=encounters[roomMonsters[level.id]].kind;
+    const step=Math.floor(stepNumber(kind,enemy.travel));
+    if(step!==lastStep) {
+      lastStep=step;
       const pan=(dy*Math.cos(player.a)-dx*Math.sin(player.a))/Math.max(.01,d);
       const intensity=(enemy.visible?1:.58)*Math.min(1,1.95/(.6+d));
-      audio.playFootstep(encounters[roomMonsters[level.id]].kind,pan,intensity);
+      audio.playFootstep(kind,pan,intensity);
     }
     pressure=hunting?Math.max(.08,1-d/6):0;
   }

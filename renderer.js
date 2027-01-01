@@ -198,7 +198,11 @@ class CorridorView {
       ctx.translate(cx,foot);
       ctx.scale(size,size);
       const profile=encounters[roomMonsters[this.level.id]];
-      drawWalker(ctx,profile,enemy,clock,d);
+      const scale=lightingScale;
+      const light=this.lightMap[(enemy.y*scale|0)*this.level.w*scale+(enemy.x*scale|0)];
+      const distance=Math.hypot(dx,dy);
+      const turn=(dx*Math.sin(enemy.a)-dy*Math.cos(enemy.a))/distance;
+      drawWalker(ctx,profile,enemy,clock,distance,Math.min(1,light),turn);
     }
     ctx.restore();
   }

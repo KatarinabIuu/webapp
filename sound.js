@@ -20,6 +20,7 @@ class SoundEngine {
     this.screams = {};
     this.stepBuffers = {};
     this.stepSources = new Set();
+    this.relayUntil = 0;
     this.activeJumpscareAudio = null;
     this.activeSadAudio = null;
     this.sadTimer = null;
@@ -248,24 +249,43 @@ class SoundEngine {
   }
 
   playPowerOnSound() {
+    if (this.muted || document.hidden) return;
     this.init();
-    if (!this.ctx) return;
-    try {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(60, this.ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(140, this.ctx.currentTime + 0.35);
-
-      gain.gain.setValueAtTime(0.001, this.ctx.currentTime);
-      gain.gain.linearRampToValueAtTime(0.18, this.ctx.currentTime + 0.08);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.4);
-
-      osc.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start();
-      osc.stop(this.ctx.currentTime + 0.45);
-    } catch (e) {}
+    const ctx = this.ctx;
+    if (!ctx || ctx.state === 'closed') return;
+    if (ctx.state === 'suspended' && !ctx.startRendering) ctx.resume().catch(() => {});
+    if (ctx.currentTime < this.relayUntil) return;
+    if (!this.relayBuffer) {
+      // Two short, damped impacts: the lever latches and the relay settles.
+      const rate = ctx.sampleRate;
+      this.relayBuffer = ctx.createBuffer(1, Math.ceil(rate * .26), rate);
+      const samples = this.relayBuffer.getChannelData(0);
+      let seed = 417;
+      for (const [delay, cutoff, decay, level] of [[0, 1080, .012, 1], [.083, 540, .023, .88]]) {
+        const k = 1 - Math.exp(-2 * Math.PI * cutoff / rate);
+        const bass = 1 - Math.exp(-2 * Math.PI * 165 / rate);
+        let a = 0, b = 0, c = 0, low = 0;
+        for (let i = Math.ceil(delay * rate); i < samples.length; i++) {
+          const t = i / rate - delay;
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          // Three low-pass stages soften the edges. Remove the low rumble too.
+          a += k * (seed / 2147483648 - 1 - a);
+          b += k * (a - b);
+          c += k * (b - c);
+          low += bass * (c - low);
+          samples[i] += level * (c - low) * (1 - Math.exp(-t / .002)) * Math.exp(-t / decay);
+        }
+      }
+      let peak = 0;
+      for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+      const scale = .045 / Math.max(peak, .001);
+      for (let i = 0; i < samples.length; i++) samples[i] *= scale;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = this.relayBuffer;
+    source.connect(this.masterGain);
+    this.relayUntil = ctx.currentTime + this.relayBuffer.duration;
+    source.start();
   }
 
   playSkibidiFlush() {

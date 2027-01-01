@@ -171,12 +171,16 @@ function createEncounterFrame(room,reduced) {
   const photo=makeSurface(view.canvas.width,view.canvas.height);
   photo.drawImage(view.canvas,0,0);
   const noise=byId('grain');
-  let w,h,span,vignette;
+  let w,h,span,vignette,portrait;
   function resize(){
     const scale=Math.min(devicePixelRatio||1,1360/Math.max(innerWidth,innerHeight));
     w=canvas.width=Math.round(innerWidth*scale);
     h=canvas.height=Math.round(innerHeight*scale);
     span=Math.min(w*1.28,h);
+    // Keep nearby eyes and fingers readable, with the same hard pixel edges
+    // as the exploring sprite. The camera, backdrop and grain keep full size.
+    const grid=Math.min(1,232/span);
+    portrait=spriteLayer(Math.round(w*grid),Math.round(h*grid));
     vignette=ctx.createRadialGradient(w/2,h*.46,span*.16,w/2,h*.46,span*.84);
     vignette.addColorStop(0,'#02000000');vignette.addColorStop(.67,'#0f050275');vignette.addColorStop(1,'#050101fa');
   }
@@ -184,6 +188,19 @@ function createEncounterFrame(room,reduced) {
   function wash(color,alpha) {
     ctx.globalAlpha=clamp01(alpha);
     ctx.fillStyle=color;ctx.fillRect(0,0,w,h);ctx.globalAlpha=1;
+  }
+  function showPortrait(paint){
+    const ink=portrait.ink, pw=ink.canvas.width, ph=ink.canvas.height;
+    ink.clearRect(0,0,pw,ph);
+    ink.save();
+    ink.scale(pw/w,ph/h);
+    paint(ink);
+    ink.restore();
+    developSprite(portrait,.075);
+    ctx.save();
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(ink.canvas,0,0,w,h);
+    ctx.restore();
   }
   function frame(ms){
     const hit=425, elapsed=ms-hit, t=reduced?220:elapsed;
@@ -202,13 +219,13 @@ function createEncounterFrame(room,reduced) {
     ctx.save();
     if(reduced)ctx.globalAlpha=ramp(ms,0,500);
     if(t<0) {
-      const d=.76-.46*attack;
+      const d=.738-.424*attack;
       const size=w/Math.min(1.94,Math.max(1.09,1.61*Math.sqrt(w/h)))/d;
       // As the camera is grabbed it pitches towards the creature's head.
-      const head=profile.kind==='basement'?.396:profile.kind==='restaurant'?.489:.71;
+      const head=profile.kind==='basement'?.659:profile.kind==='restaurant'?.58:.83;
       ctx.translate(w*.5,h*.5+size*(.5+(head-.5)*attack));
       ctx.scale(size,size);
-      drawWalker(ctx,profile,enemy,clock+ms/1000,d);
+      drawWalker(ctx,profile,enemy,clock+ms/1000,d,.88,0,attack);
     } else if(sprite.naturalWidth) {
       // Keep the original recoil and grabbing poses, then pull free once
       // before a second bite. The same physical corridor stays behind it.
@@ -217,20 +234,22 @@ function createEncounterFrame(room,reduced) {
       const [,scale,dx,dy,roll,reach]=samplePose(profile.poses,poseTime);
       const twist=reduced?0:Math.sin(t*.009)*.038;
       const size=span*scale*(1+.22*ramp(t,1700,2240));
-      ctx.translate(w*.5+span*(dx+twist+shake*.024),h*.475+span*(dy+jolt*.018));
-      ctx.rotate(roll*Math.PI/180+twist*1.45+shake*.05);
-      if(profile.kind==='basement'){
-        ctx.scale(size,size);ctx.translate(0,.68);
-        drawBasementCrawl(ctx,sprite,enemy.travel/1.35+t*.00118,reach);
-      }else{
-        ctx.translate(-size*profile.focus[0],-size*profile.focus[1]);
-        drawEntity(ctx,prepareEntity(file),file,size,reach,t);
-      }
+      showPortrait(ink=>{
+        ink.translate(w*.5+span*(dx+twist+shake*.024),h*.475+span*(dy+jolt*.018));
+        ink.rotate(roll*Math.PI/180+twist*1.45+shake*.05);
+        if(profile.kind==='basement'){
+          ink.scale(size*1.34,size*1.34);ink.translate(0,.798);
+          drawBasementCrawl(ink,sprite,stepNumber(profile.kind,enemy.travel)/2+.32+t*.00118,reach);
+        }else{
+          ink.translate(-size*profile.focus[0],-size*profile.focus[1]);
+          drawEntity(ink,prepareEntity(file),file,size,reach,t);
+        }
+      });
     }
     ctx.restore();
     wash(vignette,.92);
     if(!reduced) {
-      closeJaws(ctx,w,h,ramp(ms,2010,2760));
+      if(ms>2010)showPortrait(ink=>closeJaws(ink,w,h,ramp(ms,2010,2760)));
       if(jolt>.08)for(let i=0;i<6;i++){
         const row=Math.floor(h*(.47+.41*Math.sin(i*61+Math.floor(ms/42))));
         const band=Math.ceil(h*(i===0?.042:.009));
