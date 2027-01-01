@@ -95,3 +95,31 @@ footer button:hover {color:var(--amber)}
   .concealed #prompt {display:none}
   .atlas-bottom,.atlas-bottom b {font-size:11px}
 }
+
+/* The same control is a key prompt and a large, stationary touch target. */
+.concealed.checking #prompt {display:none}
+#breath {
+  --signal: #ffce7e;
+  position:absolute;z-index:3;bottom:calc(9% + var(--edge));left:50%;transform:translateX(-50%);
+  width:clamp(240px,32vmin,295px);height:clamp(55px,7.7vmin,66px);
+  display:flex;align-items:center;justify-content:center;gap:11px;
+  border:1px solid color-mix(in srgb,var(--signal) 50%,transparent);
+  background:linear-gradient(0deg,#15140ff5,#080804e6);
+  box-shadow:0 4px 24px #000c;color:#fff3d9;
+  font-size:clamp(14px,2vmin,17px);font-weight:650;
+  touch-action:none;-webkit-touch-callout:none;user-select:none;
+}
+#breath svg {color:var(--signal);width:25px;height:25px}
+#breath kbd {font:700 12px var(--mono);border:1px solid var(--signal);padding:4px 6px;color:var(--signal)}
+#breath i {position:absolute;inset:auto 0 0;height:3px;transform-origin:left;background:var(--signal)}
+#breath[aria-pressed=true] {--signal:#bce1de}
+#breath[aria-pressed=true] kbd {background:var(--signal);color:#142526}
+#breath[data-state=hold][aria-pressed=false],#breath[data-state=caught] {--signal:#ff6a51}
+#breath[data-state=retreat] {--signal:#d1d5ac}
+#breath:is([data-state=retreat],[data-state=caught]) :is(kbd,i) {display:none}
+@media(pointer:coarse),(max-width:640px){
+  #breath {width:min(205px,63vw);bottom:calc(var(--inset) + 68px);left:44%;font-size:14px;gap:7px}
+  #breath kbd {display:none}
+}
+@media(max-width:418px) {#breath {left:37%;width:59vw}}
+@media(max-height:490px) {#breath {bottom:12%;height:46px}}

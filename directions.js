@@ -37,11 +37,12 @@ function directionPose(kind,index) {
   if(!sheet?.naturalWidth)return null;
   const [x,y,right,bottom,axis]=bearings[kind][index];
   const w=right-x,h=bottom-y;
-  const part=makeSurface(Math.round(w*230/h),230);
+  const part=makeSurface(w,h);
   part.filter='saturate(.77) contrast(1.16) brightness(.92)';
   part.drawImage(sheet,x,y,w,h,0,0,part.canvas.width,part.canvas.height);
+  if(index===5)restoreFace(part,kind,faceMarks[kind].glance);
   const cell={image:part.canvas,offset:(x-axis)/h,ratio:w/h};
-  gradedFrames.set(key,cell);
+  if(index!==5||portraits[kind].image)gradedFrames.set(key,cell);
   return cell;
 }
 

@@ -60,11 +60,12 @@ class Stalker {
   reset() {
     this.active = this.visible = this.caught = false;
     this.mode = 'idle';
-    this.x = this.y = this.a = this.travel = 0;
+    this.x = this.y = this.a = this.travel = this.strideTravel = 0;
     this.facing = this.headFacing = this.reaction = 0;
-    this.memory = this.listen = this.scan = this.chasing = 0;
+    this.memory = this.listen = this.scan = this.rush = 0;
     this.goal = this.investigate = -1;
-    this.hiding = null;
+    this.hiding = this.peek = null;
+    this.inspectCooldown = 0;
     this.path.length = 0;
   }
 
@@ -210,16 +211,19 @@ class Stalker {
     const seen=this.visible && d<(pursuit?10:8) && facing>.31*d &&
       clearLine(this.grid,this.x,this.y,player.x,player.y);
     const anchor=this.goal>=0 ? this.goal : this.cell(this.x,this.y);
-    this.hiding={x:spot.cx,y:spot.cy,anchor,checks:0};
+    this.hiding={x:spot.cx,y:spot.cy,dx:spot.dx,dy:spot.dy,anchor,checks:0};
     if (seen && this.target(spot.cx+spot.dx*.48,spot.cy+spot.dy*.48)) {
       this.mode='extract';
       this.investigate=-1;
       if (!pursuit) this.reaction=.27;
       return true;
     }
+    this.rush=0;
     if (pursuit || this.mode==='search') {
+      // Decide once, before following the trail to the last known position.
+      this.hiding.inspect=Math.random()<.5;
       this.mode='search';
-      this.memory=this.reaction=this.chasing=0;
+      this.memory=this.reaction=0;
       this.investigate=-1;
       this.scan=1.35;
       this.target(this.cx(anchor),this.cy(anchor));
@@ -229,10 +233,10 @@ class Stalker {
 
   // Follow only the last known position. Sweep two short adjacent aisles,
   // then walk away, preferring an exit beyond the next corner.
-  searchRoute() {
+  searchRoute(leaving=false) {
     const h=this.hiding, ax=this.cx(h.anchor), ay=this.cy(h.anchor);
     const count=this.flood(this.cell(this.x,this.y));
-    const leaving=++h.checks>2;
+    if (++h.checks>2) leaving=true;
     let best=-1, high=-Infinity;
     for(let j=1;j<count;j++) {
       const i=this.queue[j], steps=this.distance[i];
@@ -250,11 +254,65 @@ class Stalker {
     this.target(this.cx(best),this.cy(best));
   }
 
+  startInspection() {
+    const h=this.hiding;
+    // In a narrow aisle keep the creature clear of the opposite wall.
+    const room=clearLine(this.grid,h.x,h.y,h.x+h.dx*1.5,h.y+h.dy*1.5);
+    const reach=room ? 1.2 : .76;
+    if (!this.target(h.x+h.dx*reach,h.y+h.dy*reach)) return false;
+    this.mode='inspect';
+    this.investigate=-1;
+    this.inspectCooldown=12;
+    return true;
+  }
+
+  inspectBreath(dt,holding) {
+    const p=this.peek, h=this.hiding;
+    const warn=1.15, hold=2, retreat=.85, release=warn+hold;
+    const before=p.age;
+    p.age+=dt;
+    // Count just the part of this tick within the hold window. Repeated
+    // taps share one small allowance for delayed or interrupted input.
+    if (!holding) h.gap+=Math.max(0,Math.min(p.age,release)-Math.max(before,warn));
+    if (h.gap>.18+1e-9) {
+      this.peek=null;
+      this.mode='extract';
+      this.target(h.x+h.dx*.48,h.y+h.dy*.48);
+      return;
+    }
+    let t=1;
+    if (p.age+1e-9<warn) {
+      p.phase='warn';
+      p.duration=warn;
+      p.remaining=warn-p.age;
+      t=p.age/warn;
+    } else if (p.age+1e-9<release) {
+      p.phase='hold';
+      p.duration=hold;
+      p.remaining=Math.min(hold,release-p.age);
+    } else if (p.age+1e-9<release+retreat) {
+      p.phase='retreat';
+      p.duration=retreat;
+      p.remaining=Math.min(retreat,release+retreat-p.age);
+      t=p.remaining/retreat;
+    } else {
+      this.peek=null;
+      this.inspectCooldown=12;
+      h.anchor=this.cell(this.x,this.y);
+      this.searchRoute(true);
+      return;
+    }
+    p.lean=t*t*(3-2*t);
+  }
+
   endHide() {
-    this.hiding=null;
+    this.hiding=this.peek=null;
     if (this.mode==='extract') {
       this.mode='chase';
       this.memory=1.65;
+    } else if (this.mode==='inspect') {
+      this.mode='search';
+      this.scan=1.35;
     } else if (this.mode==='depart') this.mode='patrol';
   }
 
@@ -264,14 +322,25 @@ class Stalker {
     if (this.reaction<.16) this.facing=rotateTowards(this.facing,this.a,dt*23);
   }
 
-  updateHidden(dt) {
+  updateHidden(dt,holdingBreath=false) {
     const h=this.hiding;
     if (!h || !this.active || this.caught || !Number.isFinite(dt) || dt<=0) return false;
     const steps=Math.ceil(dt/.05);
     dt/=steps;
     for (let i=0;i<steps;i++) {
+      this.inspectCooldown=Math.max(0,this.inspectCooldown-dt);
+      if (this.peek) {
+        this.inspectBreath(dt,holdingBreath);
+        continue;
+      }
+      // A passing patrol can check a nearby opening. Never roll every frame
+      // or turn a wall between rooms into a reason to change the route.
+      if (this.mode==='patrol' && !this.inspectCooldown && this.visible &&
+          Math.hypot(h.x-this.x,h.y-this.y)<3.25) {
+        this.inspectCooldown=5;
+        if (Math.random()<.18) this.startInspection();
+      }
       const extract=this.mode==='extract';
-      if (extract) this.chasing+=dt;
       if (extract && this.reaction>0) {
         this.a=Math.atan2(h.y-this.y,h.x-this.x);
         this.react(dt);
@@ -279,9 +348,16 @@ class Stalker {
       }
       if (Math.hypot(this.gx-this.x,this.gy-this.y)>.055) {
         this.move(dt);
-      } else if (extract) {
+      } else if (extract || this.mode==='inspect') {
         this.a=Math.atan2(h.y-this.y,h.x-this.x);
         if (Math.abs(signedAngle(this.a-this.facing))<.16) {
+          if (!extract) {
+            this.headFacing=this.facing=this.a;
+            h.gap=0;
+            this.peek={age:0};
+            this.inspectBreath(0,false);
+            continue;
+          }
           this.caught=true;
           this.mode='chase';
           return true;
@@ -294,11 +370,12 @@ class Stalker {
           this.headFacing=rotateTowards(this.headFacing,this.a+sweep*1.85,dt*9);
           continue;
         }
-        this.searchRoute();
+        if (!h.inspect || !this.startInspection()) this.searchRoute();
+        h.inspect=false;
       } else this.nextPatrol();
       this.facing=rotateTowards(this.facing,this.a,dt*(extract?16:6.8));
       this.headFacing=rotateTowards(this.headFacing,this.a,dt*13);
-      // Visibility controls footstep filtering only. It never restarts pursuit.
+      // A clear line to the opening does not reveal its occupant.
       this.visible=clearLine(this.grid,this.x,this.y,h.x,h.y);
     }
     return false;
@@ -315,7 +392,7 @@ class Stalker {
     return true;
   }
 
-  move(dt) {
+  move(dt,tracking=this.visible) {
     let x = this.gx, y = this.gy;
     if (!this.canWalk(x,y)) {
       const path = this.path;
@@ -333,15 +410,23 @@ class Stalker {
     }
     const dx = x-this.x, dy = y-this.y, d = Math.hypot(dx,dy);
     if (d < .00001) return;
-    this.a = Math.atan2(dy,dx);
-    // Plant the feet before a sharp pivot, especially at the end of an aisle.
-    if(this.mode!=='chase' && Math.abs(signedAngle(this.a-this.facing))>1.08)return;
+    const heading=Math.atan2(dy,dx);
+    const turn=Math.abs(signedAngle(heading-this.a));
+    this.a=heading;
     const pursuit = this.mode==='chase' || this.mode==='extract';
-    const pace = pursuit ? 1 + .23*Math.min(1,this.chasing/1.6) : this.mode==='patrol' ? .58 : .79;
+    // Build speed only along an uninterrupted run. Allow small steering
+    // corrections, but brake hard around corners or when sight is broken.
+    if (!pursuit) this.rush=0;
+    else if (!tracking) this.rush=Math.max(0,this.rush-dt*2.8);
+    else this.rush=Math.max(0,this.rush-.8*Math.max(0,turn-.45*dt));
+    if (Math.abs(signedAngle(this.a-this.facing))>1.08) return;
+    if (pursuit && tracking) this.rush=Math.min(1,this.rush+dt/1.9);
+    const pace = pursuit ? 1.25+.9*this.rush : this.mode==='patrol' ? .58 : .79;
     const step = Math.min(d,dt*this.speed*pace);
     this.x += dx*step/d;
     this.y += dy*step/d;
     this.travel += step;
+    this.strideTravel += step/(pursuit ? 1.17+.31*this.rush : 1);
   }
 
   sense(dt,player,running) {
@@ -351,6 +436,7 @@ class Stalker {
     const seen = this.visible && (d < 2.1 || (running && d < 5) || (d < 8 && facing > .31*d) ||
       (this.mode === 'chase' && d < 10));
     this.listen -= dt;
+    this.inspectCooldown=Math.max(0,this.inspectCooldown-dt);
     if (seen) {
       // Stop mid-step. The head whips around first and the shoulders follow.
       if (this.mode !== 'chase') this.reaction = .27;
@@ -371,7 +457,7 @@ class Stalker {
       }
     }
     if(this.mode!=='patrol')this.investigate=-1;
-    this.chasing = this.mode === 'chase' ? this.chasing+dt : 0;
+    if (this.mode!=='chase') this.rush=0;
     const look = Math.atan2(dy,dx);
     if (this.reaction > 0) {
       if (seen) this.a = look;
@@ -379,12 +465,13 @@ class Stalker {
       return;
     }
     if (Math.hypot(this.gx-this.x,this.gy-this.y) > .055) {
-      this.move(dt);
+      this.move(dt,seen);
     } else if (this.mode === 'patrol') {
       this.nextPatrol();
     } else if (!seen) {
       if (this.mode === 'chase') {
         this.mode = 'search';
+        this.rush=0;
         this.scan = 2.45;
       }
       this.a += 2.6*dt;

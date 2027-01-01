@@ -75,21 +75,49 @@ const grips={
   ]
 };
 
-function separateHands(kind,part,w,h) {
+// Shoulder pivots and masks for the free arm in the three running poses.
+// The other arm can be bearing the creature's weight, notably in the dining hall.
+const armSwings={
+  library:[
+    [221,98,1,'M222 0 H342 V235 H250 L231 141 L204 135 Q202 119 222 111 Q237 97 222 0Z',38],
+    [94,116,-1,'M0 0 H115 L117 133 L88 164 L120 190 V296 H0Z'],
+    [105,118,-1,'M0 0 H101 L115 131 Q132 139 134 163 L110 156 L94 175 L85 241 H0Z',35]
+  ],
+  restaurant:[
+    [369,126,1,'M348 0 H448 V360 H306 V250 L344 210 L352 162 L338 141Z',62],
+    [355,95,1,'M327 0 H466 V290 H321 L321 180 L327 129Z',36],
+    [80,112,-1,'M0 0 H113 L106 140 L103 187 L115 230 L142 248 V350 H0Z',55]
+  ],
+  exit:[
+    [321,144,1,'M322 42 H394 V320 H291 L281 278 Q258 258 240 242 Q251 197 294 191 Q310 131 322 42Z',74],
+    [96,154,-1,'M0 64 H92 L106 181 L102 210 L108 289 L106 335 H0Z',55],
+    [338,146,1,'M338 74 H418 V303 H302 L297 228 L265 244 Q268 214 285 203 Q281 168 317 164Z',70]
+  ]
+};
+
+function separateHands(part,w,h,joints) {
   const hands=[];
   part.filter='none';
-  for(const [x,y,side,path] of grips[kind]) {
+  for(const [x,y,side,path,overlap=18] of joints) {
     const hand=makeSurface(part.canvas.width,part.canvas.height);
     const edge=new Path2D(path);
     hand.save();
     hand.scale(hand.canvas.width/w,hand.canvas.height/h);
     hand.clip(edge);
     hand.drawImage(part.canvas,0,0,w,h);
+    if(overlap>18) {
+      // Leave a fixed core of the shoulder under the swinging arm.
+      const joint=hand.createRadialGradient(x,y,overlap*.5,x,y,overlap);
+      joint.addColorStop(0,'transparent');joint.addColorStop(1,'#000');
+      hand.globalCompositeOperation='destination-in';
+      hand.fillStyle=joint;
+      hand.fillRect(0,0,w,h);
+    }
     hand.restore();
     part.save();
     part.scale(part.canvas.width/w,part.canvas.height/h);
     part.globalCompositeOperation='destination-out';
-    const fade=part.createRadialGradient(x,y,18,x,y,60);
+    const fade=part.createRadialGradient(x,y,overlap,x,y,overlap+42);
     fade.addColorStop(0,'transparent');fade.addColorStop(1,'#000');
     part.fillStyle=fade;
     part.fill(edge);
@@ -118,13 +146,41 @@ function walkingPose(kind,pose) {
   const sheet=preloadedImages[strideSheets[kind]];
   if(!sheet.naturalWidth) return null;
   const [x,y,w,h,ax,ay]=strideFrames[kind][pose];
-  const part=makeSurface(Math.round(w*.59),Math.round(h*.59));
+  const part=makeSurface(w,h);
   part.filter='saturate(.73) contrast(1.16) brightness(.93)';
   part.drawImage(sheet,x,y,w,h,0,0,part.canvas.width,part.canvas.height);
+  part.save();
+  part.translate(ax-x,ay-y);
+  restoreFace(part,kind,faceMarks[kind].walk[pose]);
+  part.restore();
   const cell={image:part.canvas,offset:(x-ax)/h,ratio:w/h,chin:(ay-y)/h};
-  if(pose===5) cell.hands=separateHands(kind,part,w,h);
-  gradedFrames.set(key,cell);
+  if(pose===5) cell.hands=separateHands(part,w,h,grips[kind]);
+  if(portraits[kind].image)gradedFrames.set(key,cell);
   return cell;
+}
+
+// Keep the uncut walking frame for patrols. On the run the elbow draws
+// behind the body on push-off and swings past the lens before touchdown.
+function drawRunningArm(ctx,cell,kind,pose,beat,run) {
+  if(!cell.swing) {
+    const [,,w,h]=strideFrames[kind][pose];
+    const torso=makeSurface(cell.image.width,cell.image.height);
+    torso.drawImage(cell.image,0,0);
+    const [arm]=separateHands(torso,w,h,[armSwings[kind][pose-1]]);
+    cell.swing={body:torso.canvas,arm};
+  }
+  const {body,arm}=cell.swing;
+  const crawler=kind==='restaurant', heavy=kind==='exit';
+  const drive=crawler ? ramp(beat,.23,.96) : 1-Math.sin(Math.PI*beat);
+  const pull=run*(drive-.42);
+  const size=1+Math.max(0,pull)*(heavy?.26:.43);
+  ctx.drawImage(body,0,0,cell.ratio,1);
+  ctx.save();
+  ctx.translate(arm.x,arm.y);
+  ctx.rotate(arm.side*pull*(crawler?.34:heavy?.38:.44));
+  ctx.scale(size,size);
+  ctx.drawImage(arm.image,-arm.x,-arm.y,cell.ratio,1);
+  ctx.restore();
 }
 
 function shadowAt(ctx,x,y,rx,ry,opacity) {
@@ -141,30 +197,36 @@ function shadowAt(ctx,x,y,rx,ry,opacity) {
   ctx.restore();
 }
 
-function gait(kind,step,chasing,closing,grab) {
+function gait(kind,step,run,closing,grab) {
   const beat=step%1, side=Math.floor(step)%2 ? -1 : 1;
   const wave=Math.cos(Math.PI*step);
-  const flight=Math.sin(Math.PI*ramp(beat,.47,1));
+  const flight=Math.sin(Math.PI*ramp(beat,kind==='exit'?.61:.44,1));
+  const load=Math.sin(Math.PI*clamp01(beat/.48));
   let pose,mirror=side, height, bob,roll;
   if(kind==='restaurant') {
-    // The two extended hands are different drawings. The recovery must
-    // switch sides too or the same hand appears to drag along the ground.
-    pose=beat<.32?(side===1?1:3):beat<.72?2:0;
+    // Low, two-handed shuffling becomes a bound from one claw to the other.
+    pose=beat<.39?(side===1?1:3):run ? 2 : 0;
     mirror=pose===2?side:1;
-    height=pose===0?.495:.655;
-    bob=.013*wave;roll=.042*wave;
+    height=run ? .638-run*(.023+.075*load) : pose===0?.495:.59;
+    bob=.098*flight*run;
+    roll=(.028+.079*run)*wave;
     if(closing>.48){ pose=4;mirror=1;height=.71; }
   } else if(kind==='library') {
-    pose=chasing?(beat<.28?1:beat<.67?2:3):(beat<.44?0:beat<.74?1:2);
-    height=.91;bob=(chasing?.049:.008)*flight;roll=.029*wave;
+    // The hands hang on patrol. During a sprint the raised knee and the
+    // opposite claw both lead a long airborne step.
+    pose=run?(beat<.32?1:beat<.61?2:3):(beat<.62?0:2);
+    height=.91-run*(.051+.054*load-.03*flight);
+    bob=(.008+.086*run)*flight;
+    roll=(.029+.064*run)*wave;
     if(closing>.57) {pose=4;mirror=1;height=.72;bob=0;}
   } else {
     // On this sheet the support foot in poses 2 & 3 is on the opposite side.
     // The contact lasts longer and the shoulders settle under the weight.
-    pose=chasing?(beat<.4?1:beat<.72?2:3):(beat<.59?0:2);
+    pose=run?(beat<.4?1:beat<.72?2:3):(beat<.59?0:2);
     if(pose>=2)mirror=-side;
-    height=.94-.056*Math.sin(Math.PI*beat);
-    bob=.014*flight;roll=.048*wave;
+    height=.94-(run?run*(.052+.087*load):.04*Math.sin(Math.PI*beat));
+    bob=(.014+.031*run)*flight;
+    roll=(.048+.061*run)*wave;
     if(closing>.53){pose=4;mirror=1;height=.82;}
   }
   if(grab>0) {
@@ -174,7 +236,38 @@ function gait(kind,step,chasing,closing,grab) {
     bob=.084*Math.sin(Math.PI*grab);
     roll=kind==='library'?-.13*grab:kind==='exit'?.095*grab:-.042*grab;
   }
-  return {pose,mirror,height,bob,roll,side,wave};
+  return {pose,mirror,height,bob,roll,side,wave,beat,flight,load};
+}
+
+// Sole or planted claw in each running pose, relative to crop x.
+const plants={library:[140,160,149],restaurant:[94,100,370],exit:[140,232,218]};
+
+function drawSprint(ctx,cell,kind,run,turn,stride,reach) {
+  const {beat,side,pose,mirror,bob,roll,flight}=stride;
+  const crawler=kind==='restaurant', heavy=kind==='exit';
+  const planted=crawler?.211:heavy?.086:.058;
+  const sole=plants[kind][pose-1]/strideFrames[kind][pose][3];
+  const width=(crawler?.655:heavy?.936:.91)*(1+.083*run-.12*Math.abs(turn));
+  // Roll around the weight-bearing limb. Let the foot tuck under the
+  // body only after it has left the floor, then change the support side.
+  const tuck=crawler ? .034*flight : .063*ramp(beat,heavy?.61:.44,1);
+  ctx.translate(side*(tuck-planted),.009-bob);
+  ctx.rotate(roll+turn*.14);
+  ctx.scale(mirror*width,reach);
+  ctx.translate(-sole,-1);
+  drawRunningArm(ctx,cell,kind,pose,beat,run);
+}
+
+// Stretch the step and tip the shoulders into the turn as a running
+// monster passes a doorway. The contact point stays at floor height.
+function drawPassing(ink,kind,step,body,headAngle,reaction,breath,run,stride) {
+  if(!run || Math.abs(body)<.75) return drawPatrol(ink,kind,step,body,headAngle,reaction,breath);
+  ink.save();
+  ink.translate(0,-stride.bob);
+  ink.transform(1+.13*run,0,-Math.sin(body)*run*.21,1-run*(.078+.076*stride.load),0,0);
+  const drawn=drawPatrol(ink,kind,step,body,headAngle,reaction,breath);
+  ink.restore();
+  return drawn;
 }
 
 let walkerLayer;
@@ -183,18 +276,22 @@ function drawWalker(ctx,profile,stalker,time,distance,light=.85,body=0,attack=0,
   const reaction=attack?0:stalker.reaction;
   const {kind}=profile, chasing=stalker.mode==='chase'||stalker.mode==='extract';
   const crawler=kind==='restaurant', basement=kind==='basement';
-  const step=stepNumber(kind,stalker.travel)+attack*.64;
+  const step=stepNumber(kind,stalker.strideTravel ?? stalker.travel)+attack*.64;
   const closing=chasing&&!reaction?ramp(1.4-distance,0,.56):0;
   const grab=chasing&&!reaction?ramp(.86-distance,0,.46):0;
-  const {pose,mirror,height,bob,roll,side,wave}=gait(kind,step,chasing,closing,grab);
+  const rush=clamp01(stalker.rush||0);
+  const run=chasing&&!reaction ? .64+.36*rush : 0;
+  const stride=gait(kind,step,run,closing,grab);
+  const {pose,mirror,height,bob,roll,side,wave}=stride;
   const breath=Math.sin(time*3.7)*.007;
   if(!attack) {
     shadowAt(ctx,0,0,basement?.5:crawler?.41:.33,.072,.83);
     if(grab===0 && !basement) {
       const contact=(crawler?-.215:-.068)*side;
-      const weight=ramp(step%1,.46,.95);
-      shadowAt(ctx,contact,.005,.084,.026,.83*(1-weight));
-      shadowAt(ctx,-contact,0,.08,.022,.79*weight);
+      const weight=ramp(step%1,run?.74:.46,1);
+      const ground=1-run*stride.flight;
+      shadowAt(ctx,contact,.005,.084,.026,.83*(1-weight)*ground);
+      shadowAt(ctx,-contact,0,.08,.022,.79*weight*ground);
     }
   }
   // One map tile corresponds to 178 texels at close range. In the distance
@@ -211,23 +308,27 @@ function drawWalker(ctx,profile,stalker,time,distance,light=.85,body=0,attack=0,
     ink.translate(0,.009*closing);
     ink.rotate(.037*turn);
     ink.scale(size,size);
-    drawBasementCrawl(ink,sprite,step/2,.26*closing+.48*grab,body,headAngle);
-  } else if(!drawPatrol(ink,kind,step,body,headAngle,reaction,breath)) {
+    drawBasementCrawl(ink,sprite,step/2,.26*closing+.48*grab,body,headAngle,run,rush);
+  } else if(!drawPassing(ink,kind,step,body,headAngle,reaction,breath,run,stride)) {
     const cell=walkingPose(kind,reaction?0:pose);
     const bulk=kind==='exit',lean=(bulk?.036:crawler?.052:.024)*wave;
     // Keep the feet on the floor and lean into a corner from the shoulder.
     const reach=height+breath-(reaction?.055*Math.sin(Math.PI*reaction/.27):0);
     const head=cell?(1-cell.chin)*reach:.72;
-    ink.translate(-lean*(1-grab)+turn*.04,-head-bob);
-    ink.rotate(roll+turn*.083+(reaction?.16*Math.sin(Math.PI*reaction/.27):0));
-    ink.scale(mirror*(1-.12*Math.abs(turn)),1);
-    if(cell) {
-      ink.scale(reach,reach);
-      ink.translate(cell.offset,-cell.chin);
-      ink.drawImage(cell.image,0,0,cell.ratio,1);
-      if(cell.hands)drawReach(ink,cell,grab);
-    } else if(sprite.naturalWidth) {
-      ink.drawImage(sprite,-.5*reach,head-reach,reach,reach);
+    if(run && pose<4 && cell) {
+      drawSprint(ink,cell,kind,run,turn,stride,reach);
+    } else {
+      ink.translate(-lean*(1-grab)+turn*.04,-head-bob);
+      ink.rotate(roll+turn*.083+(reaction?.16*Math.sin(Math.PI*reaction/.27):0));
+      ink.scale(mirror*(1-.12*Math.abs(turn)),1);
+      if(cell) {
+        ink.scale(reach,reach);
+        ink.translate(cell.offset,-cell.chin);
+        ink.drawImage(cell.image,0,0,cell.ratio,1);
+        if(cell.hands)drawReach(ink,cell,grab);
+      } else if(sprite.naturalWidth) {
+        ink.drawImage(sprite,-.5*reach,head-reach,reach,reach);
+      }
     }
   }
   ink.restore();

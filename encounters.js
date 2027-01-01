@@ -49,7 +49,7 @@ function createEncounterFrame(room,reduced,pulled) {
     span=Math.min(w*1.28,h);
     // Keep nearby eyes and fingers readable, with the same hard pixel edges
     // as the exploring sprite. The camera, backdrop and grain keep full size.
-    const grid=Math.min(1,232/span);
+    const grid=Math.min(1,342/span);
     portrait=spriteLayer(Math.round(w*grid),Math.round(h*grid));
     vignette=ctx.createRadialGradient(w/2,h*.46,span*.16,w/2,h*.46,span*.84);
     vignette.addColorStop(0,'#02000000');vignette.addColorStop(.67,'#0f050275');vignette.addColorStop(1,'#050101fa');

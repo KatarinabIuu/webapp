@@ -251,6 +251,24 @@ class SoundEngine {
     } catch (e) {}
   }
 
+  // A pair of soft, low thuds. Trigger each pair from the simulation,
+  // so a paused search cannot queue a loop of heartbeats.
+  playPulse() {
+    const ctx=this.ctx;
+    if(this.muted || document.hidden || !ctx || ctx.state==='closed')return;
+    for(const [delay,peak] of [[0,.076],[.147,.049]]) {
+      const t=ctx.currentTime+delay;
+      const osc=ctx.createOscillator(), volume=ctx.createGain();
+      osc.frequency.setValueAtTime(103,t);
+      osc.frequency.exponentialRampToValueAtTime(44,t+.11);
+      volume.gain.setValueAtTime(0,t);
+      volume.gain.linearRampToValueAtTime(peak,t+.017);
+      volume.gain.exponentialRampToValueAtTime(.0001,t+.16);
+      osc.connect(volume).connect(this.masterGain);
+      osc.start(t);osc.stop(t+.17);
+    }
+  }
+
   playPowerOnSound() {
     if (this.muted || document.hidden) return;
     this.init();

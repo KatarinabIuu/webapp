@@ -306,11 +306,11 @@ function stepWorld(dt) {
   }
   let pressure=0;
   if(enemy.active) {
-    if(shelter?enemy.updateHidden(dt):enemy.update(dt,player,fast)) { caught();return; }
+    if(shelter?stepShelter(dt):enemy.update(dt,player,fast)) { caught();return; }
     const dx=enemy.x-player.x,dy=enemy.y-player.y,d=Math.hypot(dx,dy);
     const hunting=enemy.mode==='chase'||enemy.mode==='extract';
     const kind=encounters[roomMonsters[level.id]].kind;
-    const step=Math.floor(stepNumber(kind,enemy.travel));
+    const step=Math.floor(stepNumber(kind,enemy.strideTravel ?? enemy.travel));
     if(step!==lastStep) {
       lastStep=step;
       const pan=(dy*Math.cos(player.a)-dx*Math.sin(player.a))/Math.max(.01,d);

@@ -36,11 +36,11 @@ function gripCell(kind,id) {
   if(!sheet.naturalWidth)return null;
   if(holds.has(key))return holds.get(key);
   const [ax,ay,...masks]=grapples[kind][id];
-  const body=makeSurface(320,320),hands=[];
-  body.scale(.625,.625);
-  body.filter='saturate(.74) contrast(1.18) brightness(.89)';
+  const body=makeSurface(512,512),hands=[];
+  body.filter='saturate(.76) contrast(1.08) brightness(.94)';
   body.drawImage(sheet,id*512,0,512,506,0,0,512,506);
   body.filter='none';
+  restoreFace(body,kind,faceMarks[kind].grip[id]);
   // The outside of the near arm fades out of focus at the edge of the lens.
   body.globalCompositeOperation='destination-in';
   for(const [x,y] of [[512,0],[0,512]]){
@@ -51,8 +51,8 @@ function gripCell(kind,id) {
   }
   body.globalCompositeOperation='destination-out';
   for(const [x,y,side,path] of masks) {
-    const arm=makeSurface(320,320),mask=new Path2D(path);
-    arm.scale(.625,.625);arm.clip(mask);
+    const arm=makeSurface(512,512),mask=new Path2D(path);
+    arm.clip(mask);
     arm.drawImage(body.canvas,0,0,512,512);
     const joint=body.createRadialGradient(x,y,51,x,y,137);
     joint.addColorStop(0,'transparent');joint.addColorStop(1,'black');
@@ -60,7 +60,7 @@ function gripCell(kind,id) {
     hands.push({x,y,side,image:arm.canvas});
   }
   const cell={ax,ay,body:body.canvas,hands};
-  holds.set(key,cell);
+  if(portraits[kind].image)holds.set(key,cell);
   return cell;
 }
 
@@ -91,12 +91,19 @@ function gripActor(ctx,kind,id,size,t,force,shove,bite) {
 
 function warmEncounter(room) {
   const kind=encounters[roomMonsters[room]].kind;
+  // Only one species inhabits a floor. Drop other floors' large pose
+  // canvases before caching this one, retaining the original source files.
+  for(const cache of [holds,gradedFrames]) {
+    for(const key of cache.keys())if(!key.startsWith(kind))cache.delete(key);
+  }
   const img=preloadedImages[captureSheets[kind]];
   const warm=()=>{
     if(gameState.currentRoom===room && img.naturalWidth) {
       for(let i=0;i<3;i++)gripCell(kind,i);
     }
   };
+  const portrait=preloadedImages[portraits[kind].file];
+  if(!portrait.complete)portrait.addEventListener('load',warm,{once:true});
   if(!img.complete)img.addEventListener('load',warm,{once:true});
   else if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:450});
   else setTimeout(warm,40);
