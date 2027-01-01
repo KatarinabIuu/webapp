@@ -1,3 +1,12 @@
+// Each ground contact layers a short surface sound over the monster's low thud.
+// Columns: existing effect, source offset (s), playback rate, output length (s), gain.
+const stepLayers = {
+  basement:   [['pageFlip', .662, .54, .280, .54], ['nttWalking', 2.105, 1.65, .215, .40]],
+  library:    [['walking',  .134, 1.1, .140, .90], ['nttWalking',  .114, 2.65, .138, .26]],
+  restaurant: [['pageFlip', .665, .93, .158, .57], ['nttWalking', 3.105, 2.20, .172, .38]],
+  exit:       [['walking',  .682, .72, .225, .95], ['nttWalking',  .114, 1.86, .235, .53]]
+};
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -7,6 +16,8 @@ class SoundEngine {
     this.bgmNodes = [];
     this.effects = new Set();
     this.screams = {};
+    this.stepBuffers = {};
+    this.stepSources = new Set();
     this.activeJumpscareAudio = null;
     this.activeSadAudio = null;
     this.sadTimer = null;
@@ -59,6 +70,7 @@ class SoundEngine {
       this.screams[key] ??= new Audio(this.sfxPaths[key]);
     }
     this.init();
+    this.primeFootsteps();
     if (!this.ctx || this.bgmNodes.length > 0) return;
     if (this.ctx.state === 'suspended') this.ctx.resume();
 
@@ -92,6 +104,68 @@ class SoundEngine {
     this.startRandomAmbientScreams();
   }
 
+  primeFootsteps() {
+    // Opening index.html directly blocks fetch for local files. Use media elements there.
+    if (this.stepsPrimed) return;
+    this.stepsPrimed = true;
+    this.localSteps = !this.ctx || location.protocol === 'file:';
+    const names = new Set(Object.values(stepLayers).flat().map(([key]) => key));
+    for (const key of names) {
+      const path = this.sfxPaths[key];
+      if (this.localSteps) {
+        // Keep two decoded players per surface so adjacent strikes can overlap.
+        this.stepBuffers[key] = [new Audio(path), new Audio(path)];
+        continue;
+      }
+      fetch(path).then(response => {
+        if (!response.ok) throw new Error(response.statusText);
+        return response.arrayBuffer();
+      }).then(data => this.ctx.decodeAudioData(data))
+        .then(buffer => { this.stepBuffers[key] = buffer; })
+        .catch(() => {}); // A missing layer should not delay any other cue.
+    }
+  }
+
+  playFootstep(kind, pan = 0, intensity = 1) {
+    if (this.muted || document.hidden || !(intensity > 0)) return;
+    for (const [key, offset, rate, length, level] of stepLayers[kind] || []) {
+      const sample = this.stepBuffers[key];
+      if (!sample) continue;
+      const volume = level * Math.min(1, intensity);
+      if (this.localSteps) {
+        const media = sample.find(track => !this.effects.has(track));
+        if (!media || media.error) continue;
+        clearTimeout(media.stepEnd);
+        media.preservesPitch = false;
+        media.playbackRate = rate;
+        media.currentTime = offset;
+        this.play(media, volume);
+        media.stepEnd = setTimeout(() => {
+          media.pause();
+          this.effects.delete(media);
+        }, length * 1000);
+        continue;
+      }
+      const ctx = this.ctx, t = ctx.currentTime;
+      const source = ctx.createBufferSource(), gain = ctx.createGain();
+      source.buffer = sample;
+      source.playbackRate.value = rate;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(volume, t + .003);
+      gain.gain.setValueAtTime(volume, t + length * .55);
+      gain.gain.linearRampToValueAtTime(0, t + length);
+      source.connect(gain);
+      if (ctx.createStereoPanner) {
+        const panner = ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        gain.connect(panner).connect(this.masterGain);
+      } else gain.connect(this.masterGain);
+      this.stepSources.add(source);
+      source.onended = () => this.stepSources.delete(source);
+      source.start(t, offset, length * rate);
+    }
+  }
+
   setMuted(muted) {
     this.muted = muted;
     if (this.masterGain) this.masterGain.gain.setTargetAtTime(muted ? 0 : .9, this.ctx.currentTime, .012);
@@ -116,8 +190,13 @@ class SoundEngine {
   resetEffects() {
     this.stopSad();
     this.stopJumpscare();
-    for (const effect of this.effects) effect.pause();
+    for (const effect of this.effects) {
+      if (effect.stepEnd) clearTimeout(effect.stepEnd);
+      effect.pause();
+    }
     this.effects.clear();
+    for (const source of this.stepSources) source.stop();
+    this.stepSources.clear();
   }
 
   // Drop the electrical hum just before the attack and let it recover in the dark.

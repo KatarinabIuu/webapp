@@ -1,64 +1,30 @@
-// [horizontal position, contact with floor / counter, apparent height] in the room photo.
-const entrances = {
-  B2: [.49, .62, .26], B2_open: [.556, .56, .135],
-  B1: [.56, .59, .18], B1_room: [.655, .68, .34], B1_right: [.50, .695, .32],
-  library_boss: [.58, .61, .29], library: [.485, .53, .18],
-  restaurant: [.55, .505, .17], 'res-trash': [.45, .59, .22],
-  restaurant_toilet: [.56, .71, .32], toilet: [.675, .79, .45], EXIT: [.48, .46, .15]
-};
-
-// Pose keys: ms, projected size, lateral travel, vertical travel, roll (degrees), arm reach.
-// Each creature has its own lens contact point and a different rhythm before impact.
+// Footfall times in milliseconds drive the approach, sound and camera together.
+// Impact keys: ms from hit, size, lateral motion, vertical motion, roll, hand reach.
 const encounters = {
   './B_ntt.png': {
-    focus: [.52,.215], scream: 530, hit: 810, color: 'saturate(.48) sepia(.24) contrast(1.36) brightness(.88)',
-    poses: [
-      [0,0,0,.05,8,0], [275,.06,-.01,0,6,.15], [475,.35,-.02,.02,-5,.45],
-      [580,.36,-.02,.02,-5,.4], [710,1.1,.04,.05,4,1], [810,3.85,0,-.02,-6,.63],
-      [995,2.65,-.05,.05,2,.15], [1420,2.92,.04,.015,10,.62],
-      [1640,3.72,.02,-.01,-3,1], [2150,3.48,-.04,.03,-9,.3], [2390,5.6,0,0,2,.8]
-    ],
-    // Joint axes and limb mattes are drawn on a 480 × 480 reference square.
-    limbs: [
-      [232,166,-1,'M210 150 C136 183 94 316 65 394 L12 466 70 471 Q168 342 190 234 Q202 182 234 173 Q232 149 210 150Z'],
-      [263,164, 1,'M277 151 Q256 138 251 161 L275 294 C287 371 369 429 444 469 L457 448 Q423 440 391 337 Q379 294 315 225Z']
-    ]
+    focus: [.5,.32], scream: 1280, hit: 1630,
+    kind: 'basement', steps: [210, 505, 760, 972, 1152, 1307, 1450],
+    poses: [[0,2.36,0,.03,-7,.86], [110,2.03,-.032,.04,1,.37], [410,2.24,.035,-.01,7,.72], [645,2.75,0,.02,-3,1], [840,3.6,0,0,-1,1]]
   },
   './library_ntt.png': {
-    focus: [.438,.205], scream: 385, hit: 690, color: 'saturate(.46) contrast(1.42) brightness(.94)',
-    poses: [
-      [0,0,0,0,24,0], [255,.03,.025,0,19,0], [375,.14,.055,-.04,16,.15],
-      [408,.50,.105,-.06,13,.2], [550,.52,.11,-.035,10,.12],
-      [625,1.01,-.06,.02,-15,.72], [690,2.15,-.12,-.015,-20,1],
-      [895,1.6,-.09,0,-13,.68], [1240,1.72,-.06,-.02,-11,.35],
-      [1360,2.2,.045,.04,11,.03], [1760,2.22,.04,.05,12,.07],
-      [1900,2.95,-.02,.03,-6,.82], [2360,3.25,0,0,-9,.92]
-    ],
+    focus: [.438,.205], scream: 1010, hit: 1490, color: 'saturate(.46) contrast(1.42) brightness(.94)',
+    kind: 'library', steps: [345, 620, 854, 1042, 1204, 1338],
+    poses: [[0,2.46,-.08,0,-17,1], [170,1.87,-.105,.018,-12,.82], [385,1.96,-.05,.04,-12,.19], [485,2.48,.06,.035,16,.15], [720,2.56,.04,.02,11,.28], [960,3.1,-.012,.05,-6,1]],
     limbs: [[342,139,1,'M352 100 L347 81 356 18 453 43 456 256 308 201 298 181 C282 186 269 185 253 194 Q257 182 267 178 Q271 168 294 165 Q307 155 323 139 Q339 134 352 100Z']]
   },
   './restaurant_ntt.png': {
-    focus: [.497,.433], scream: 500, hit: 935, color: 'saturate(.57) sepia(.25) contrast(1.4) brightness(.94)',
-    poses: [
-      [0,0,0,.13,0,0], [330,.1,0,.045,-3,.1], [480,.22,0,0,-4,.25],
-      [680,.40,0,.01,-4,.36], [815,.84,0,.035,1,.77], [935,1.98,0,-.01,3,1],
-      [1140,1.45,-.02,.015,-1,.52], [1570,1.55,.02,.025,-2,.64],
-      [1795,2.08,.025,.01,1,.94], [2050,1.98,-.015,-.01,2,.93], [2390,3.14,0,.02,0,1]
-    ],
+    focus: [.497,.433], scream: 1145, hit: 1690, color: 'saturate(.57) sepia(.25) contrast(1.4) brightness(.94)',
+    kind: 'restaurant', steps: [315, 548, 772, 955, 1108, 1244, 1360],
+    poses: [[0,2.03,0,-.02,5,1], [155,1.43,-.02,.015,-3,.53], [410,1.65,.015,.025,-5,.79], [540,2.23,.015,.01,1,1], [780,3.11,0,.02,0,1]],
     limbs: [
       [76,255,-1,'M0 90 L132 91 137 202 Q175 206 174 222 Q173 237 153 247 L156 234 Q128 232 112 245 L96 255 Q103 291 83 316 L0 301Z'],
       [402,255, 1,'M480 87 L338 95 337 201 Q297 202 296 217 Q292 234 318 245 L313 231 Q345 230 379 253 L383 314 480 306Z']
     ]
   },
   './EXIT_ntt.png': {
-    focus: [.423,.26], scream: 730, hit: 1080, color: 'saturate(.42) sepia(.28) contrast(1.47) brightness(.86)',
-    poses: [
-      [0,0,0,0,0,0], [300,.035,0,0,2,.06], [435,.105,-.04,.012,-5,.18],
-      [525,.23,.035,-.03,6,.12], [675,.25,.04,-.025,6,.10],
-      [760,.36,-.045,.02,-6,.3], [845,.57,.02,-.04,4,.22],
-      [940,.94,-.055,.02,-6,.39], [1080,2.05,-.11,.04,-12,1],
-      [1250,1.63,-.135,-.025,-8,.73], [1560,1.89,-.08,0,1,.47],
-      [1735,2.51,0,.015,5,.28], [2110,2.6,-.01,.02,6,.33], [2400,3.45,-.22,0,-4,1]
-    ],
+    focus: [.423,.26], scream: 1460, hit: 1840, color: 'saturate(.42) sepia(.28) contrast(1.47) brightness(.86)',
+    kind: 'exit', steps: [170, 535, 853, 1118, 1339, 1513, 1660],
+    poses: [[0,2.18,-.135,.03,-10,1], [135,1.78,-.12,-.015,-6,.67], [320,2.05,-.055,-.02,2,.21], [466,2.59,0,.04,9,.17], [660,3.15,-.10,.015,-4,1]],
     limbs: [[337,195,1,'M302 93 L285 5 480 0 480 300 302 266 254 263 C232 281 218 298 192 283 Q162 249 224 226 Q284 212 294 162Z']]
   }
 };
@@ -138,7 +104,10 @@ function warmEncounter(room) {
   if (!encounters[file] || preparedFile === file) return;
   const image = preloadedImages[file];
   const warm = () => {
-    if (roomMonsters[gameState.currentRoom] === file && image.naturalWidth) prepareEntity(file);
+    if (roomMonsters[gameState.currentRoom] !== file || !image.naturalWidth) return;
+    if (encounters[file].kind === 'basement') {
+      drawBasementCrawl(makeSurface(1,1),image,0,0);
+    } else prepareEntity(file);
   };
   if (image.complete) {
     if (window.requestIdleCallback) requestIdleCallback(warm, {timeout: 400});
@@ -154,11 +123,7 @@ function drawEntity(ctx, parts, file, size, reach, t) {
     ctx.save();
     ctx.translate(x,y);
     const swing = Math.sin(t*.011+side*1.3);
-    if (file === './B_ntt.png') {
-      // Tendrils unfurl from the base, then whip inward.
-      ctx.rotate(side*(.18*reach-.09)+.055*swing);
-      ctx.scale(1+.08*reach, .95+.34*reach);
-    } else if (file === './restaurant_ntt.png') {
+    if (file === './restaurant_ntt.png') {
       ctx.rotate(-side*(.025*swing+.24*reach));
       ctx.scale(1+.16*reach,1+.2*reach);
     } else {
@@ -179,7 +144,8 @@ function createEncounterFrame(room, origin, reduced) {
   const file = roomMonsters[room];
   const profile = encounters[file];
   const sprite = preloadedImages[file], photo = preloadedImages[roomBackgrounds[room]];
-  const [sx,sy,initial] = entrances[origin] || entrances[room];
+  const route = entrances[origin] || entrances[room];
+  const [sx,sy,initial] = route;
   const [fx,fy] = profile.focus;
   let parts, width, height, view, vignette;
   function resize() {
@@ -211,72 +177,70 @@ function createEncounterFrame(room, origin, reduced) {
   }
 
   function frame(ms) {
-    // In reduced motion mode keep the subject still and crossfade into the close-up.
     const t = reduced ? profile.hit+180 : ms;
-    const [,scale,dx,dy,roll,reach] = samplePose(profile.poses,t);
-    const approach = ramp(scale,.08,1.06);
-    const visible = ramp(ms,125,reduced ? 770 : 290) * (1-ramp(ms,2250,2480));
-    const elapsed = ms-profile.hit;
-    const recoil = reduced || elapsed < 0 ? 0 : Math.exp(-elapsed/200);
+    const elapsed = t-profile.hit;
     const span = Math.min(width,height);
-    const size = view.h * initial * (1-approach) + span*scale;
+    const visible = ramp(ms,80,reduced ? 770 : 220)*(1-ramp(ms,2310,2500));
+    const recoil = reduced || elapsed < 0 ? 0 : Math.exp(-elapsed/168);
     const kick = Math.sin(elapsed*.057)*recoil;
+    const near = ramp(elapsed,-310,0);
+    const progress = ramp(t,0,profile.hit);
+    const drop = 1-ramp(ms,2440,3000);
     const x = view.x + sx*view.w;
     const y = view.y + (sy-initial*(1-fy))*view.h;
-    const push = reduced ? 1 : 1+.08*ramp(ms,0,profile.hit)+.065*recoil;
+    const step = stepAt(profile,t);
+    const jolt = reduced ? 0 : step.thump * progress * (profile.kind === 'exit' ? .018 : .009);
+    const push = reduced ? 1 : 1+.05*progress+.07*recoil;
     const drift = reduced ? 0 : Math.sin(ms*.0053)*.003;
-    const falloff = 1-ramp(ms,2420,3000);
-
-    // Keep the point of emergence fixed in the photograph as the camera pitches back.
     ctx.fillStyle = '#060604';
     ctx.fillRect(0,0,width,height);
     ctx.save();
-    ctx.translate(x+width*(drift+kick*.021), y+height*recoil*.024);
-    ctx.rotate((kick*.034+drift)*1.3);
+    ctx.translate(x+width*(drift+kick*.021), y+height*(recoil*.024+jolt));
+    ctx.rotate((kick*.034+drift+jolt*.32)*1.3);
     ctx.scale(push,push);
-    if (photo.naturalWidth) ctx.drawImage(photo,-sx*view.w,-(sy-initial*(1-fy))*view.h,view.w,view.h);
+    ctx.translate(-x,-y);
+    if (photo.naturalWidth) ctx.drawImage(photo,view.x,view.y,view.w,view.h);
     ctx.restore();
-    const lamp = reduced ? 0 : ramp(ms,0,110)*(1-ramp(ms,110,300));
-    wash('#0a0b04',.50*lamp + (.13+.64*approach)*falloff);
-    if (sprite.naturalWidth && visible > 0) {
-      if (!parts) parts = prepareEntity(file);
-      const headX = x+(width*.5-x)*approach + (dx+kick*.014)*Math.min(width,height);
-      const headY = y+(height*.475-y)*approach + (dy+recoil*.018)*span;
-      if (approach < 1) {
-        ctx.save();
-        ctx.translate(headX, view.y+sy*view.h+(1-approach)*span*scale*.77);
-        ctx.scale(size*.5,size*.085);
-        const shadow = ctx.createRadialGradient(0,0,0,0,0,1);
-        shadow.addColorStop(0,'#000d');
-        shadow.addColorStop(1,'#0000');
-        ctx.fillStyle = shadow;
-        ctx.fillRect(-1,-1,2,2);
-        ctx.restore();
-      }
-      ctx.save();
-      // Occlude the lower body behind the cafeteria counter before the vault.
-      if ((room === 'restaurant' || room === 'library_boss') && scale < .84) {
-        ctx.beginPath();
-        ctx.rect(0,0,width,view.y+sy*view.h+ramp(scale,.25,.84)*height);
-        ctx.clip();
-      }
-      ctx.globalAlpha = visible;
-      ctx.translate(headX,headY);
-      ctx.rotate((roll+kick*2)*Math.PI/180);
-      ctx.translate(-size*fx,-size*fy);
-      drawEntity(ctx,parts,file,size,reach,t);
-      ctx.restore();
-      // The creature leaves the unlit part of the room as it reaches the camera.
-      wash('#020503',visible*(.53*(1-ramp(scale,.06,1.25))+.12));
-    }
 
+    // The room is visible throughout the pursuit. Only darken during the last leap.
+    const lamp = reduced ? 0 : .44*ramp(ms,0,100)*(1-ramp(ms,100,255));
+    wash('#060803',lamp+(.04+.73*near)*drop);
+    if (sprite.naturalWidth && visible > 0) {
+      ctx.save();
+      ctx.globalAlpha = visible;
+      if (elapsed < 0) {
+        const lock = 1-near;
+        ctx.translate(x+width*drift*lock, y+height*jolt*lock);
+        ctx.rotate((drift+jolt*.32)*1.3*lock);
+        const zoom = 1+(push-1)*lock;
+        ctx.scale(zoom,zoom);
+        ctx.translate(-x,-y);
+        drawPursuit(ctx,view,route,room,origin,sprite,profile,t,step,span);
+      } else {
+        const [,scale,dx,dy,roll,reach] = samplePose(profile.poses,elapsed);
+        const size = span*scale;
+        ctx.translate(width*.5+span*(dx+kick*.014),height*.475+span*(dy+recoil*.018));
+        ctx.rotate((roll+kick*2)*Math.PI/180);
+        if (profile.kind === 'basement') {
+          ctx.scale(size,size);
+          ctx.translate(0,.68);
+          drawBasementCrawl(ctx,sprite,step.phase,reach);
+        } else {
+          if (!parts) parts = prepareEntity(file);
+          ctx.translate(-size*fx,-size*fy);
+          drawEntity(ctx,parts,file,size,reach,t);
+        }
+      }
+      ctx.restore();
+      wash('#020503',visible*(.1+.22*(1-progress)));
+    }
     if (ms < 2550) {
-      wash(vignette, .7+.3*approach);
+      wash(vignette, .67+.33*near);
       wash('#858749',.05*visible);
     }
     if (!reduced) {
       // A short horizontal loss of tracking, sampled from this frame on impact.
-      const damage = Math.max(recoil, ramp(ms,2200,2390)*(1-ramp(ms,2390,2690)));
+      const damage = Math.max(recoil, .52*ramp(elapsed,-88,0)*(1-ramp(elapsed,0,60)), ramp(ms,2240,2410)*(1-ramp(ms,2410,2690)));
       if (damage > .04) {
         const tick = Math.floor(ms/42);
         for (let i=0; i<7; i++) {
@@ -307,6 +271,9 @@ function playEncounter(room, origin, onEnd) {
   window.addEventListener('resize',resize);
   const start = performance.now();
   let raf, last = -Infinity;
+  const contacts = stepSounds(profile).map(([at,kind,pan,level]) => setTimeout(() => {
+    if (!document.hidden && performance.now()-start-at < 140) audio.playFootstep(kind,pan,level);
+  },at));
   const scream = setTimeout(() => audio.playEntityJumpscare(room),profile.scream);
   const impact = setTimeout(() => {
     if (!reduced && !document.hidden) navigator.vibrate?.([75,46,140]);
@@ -321,6 +288,7 @@ function playEncounter(room, origin, onEnd) {
   };
   animate(start);
   setTimeout(() => {
+    contacts.forEach(clearTimeout);
     clearTimeout(scream);
     clearTimeout(impact);
     cancelAnimationFrame(raf);

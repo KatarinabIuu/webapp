@@ -11,6 +11,8 @@
   <script defer src="./sound.js"></script>
   <script defer src="./room-targets.js"></script>
   <script defer src="./puzzles.js"></script>
+  <script defer src="./basement.js"></script>
+  <script defer src="./pursuit.js"></script>
   <script defer src="./encounters.js"></script>
   <script defer src="./game.js"></script>
 </head>
@@ -22,7 +24,7 @@
       <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
       <symbol id="shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
       <symbol id="target" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="3"/></symbol>
-      <symbol id="forward" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></symbol>
+      <symbol id="back" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
       <symbol id="bag" viewBox="0 0 24 24"><path d="M9 5V3h6v2M4 19V9q0-4 5-4h6q5 0 5 4v10q0 2-2 2H6q-2 0-2-2zM8 21v-7h8v7M9 9h6"/></symbol>
       <symbol id="headphones" viewBox="0 0 24 24"><path d="M3 16v-4a9 9 0 0 1 18 0v4M7 12H5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2zm10 0h2a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2z"/></symbol>
       <symbol id="item-레버" viewBox="0 0 24 24"><path d="M5 20v-4h14v4zM9 16l6-9m-3 9 5-8"/><circle cx="17" cy="5" r="3"/></symbol>
@@ -98,8 +100,8 @@
       <h2 id="help-title">플레이 방법</h2>
       <p>단서를 모으고 퍼즐을 풀어 출구를 찾으세요.</p>
       <ul>
-        <li><span class="mini-pin"></span>동그라미가 보이는 곳을 눌러 조사하세요.</li>
-        <li><svg class="icon"><use href="#forward"/></svg>화살표를 누르면 다른 곳으로 이동합니다.</li>
+        <li><span class="mini-pin"></span>방 안의 물건을 눌러 조사하고 문이나 통로를 눌러 이동하세요.</li>
+        <li><svg class="icon"><use href="#back"/></svg>아래쪽 화살표를 누르면 이전 구역으로 돌아갑니다.</li>
         <li><svg class="icon"><use href="#target"/></svg>‘범위 표시’ 또는 H 키로 누를 수 있는 곳을 확인하세요.</li>
       </ul>
       <p>한곳에 오래 머물수록 위험해집니다. 몬스터와 다섯 번 마주치면 처음부터 다시 시작합니다.</p>

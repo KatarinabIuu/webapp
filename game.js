@@ -75,7 +75,10 @@ const roomDifficultySettings = {
 // Instant image cache preload engine to avoid visual lag on mobile
 const preloadedImages = {};
 function preloadAllImages() {
-  const allPaths = Object.values(roomBackgrounds).concat(Object.values(roomMonsters)).concat(['./start.jpg', './gameover.jpg']);
+  const allPaths = [
+    './B2.jpg', './B_ntt.png', ...Object.values(roomBackgrounds),
+    ...Object.values(roomMonsters), ...Object.values(strideSheets), './start.jpg', './gameover.jpg'
+  ];
   new Set(allPaths).forEach(path => {
     const img = new Image();
     img.src = path;
@@ -100,7 +103,7 @@ const roomHotspots = {
 
   'B2_open': [
     { id: 'b2o-stairs', type: 'nav', action: walkTo('B1') },
-    { id: 'b2o-deep-hall', type: 'nav', action: walkTo('B2') },
+    { id: 'b2o-deep-hall', type: 'back', action: walkTo('B2') },
     { id: 'b2o-boiler', type: 'obj', action: () => audio.playClick() }
   ],
 
@@ -108,32 +111,32 @@ const roomHotspots = {
     { id: 'b1-stairs-door', type: 'nav', action: handleB1BossDoor },
     { id: 'b1-room-door', type: 'nav', action: walkTo('B1_room') },
     { id: 'b1-deep-corridor', type: 'nav', action: walkTo('B1_right') },
-    { id: 'b1-back-stairs', type: 'nav', action: walkTo('B2_open') }
+    { id: 'b1-back-stairs', type: 'back', action: walkTo('B2_open') }
   ],
 
   'B1_room': [
     { id: 'b1r-panels', type: 'obj', action: openB1RoomPuzzle },
     { id: 'b1r-table', type: 'obj', action: openB1ClueModal },
     { id: 'b1r-tank', type: 'obj', action: id => triggerMonsterTrap('B1_room', id) },
-    { id: 'b1r-door', type: 'nav', action: walkTo('B1') }
+    { id: 'b1r-door', type: 'back', action: walkTo('B1') }
   ],
 
   'B1_right': [
     { id: 'b1rt-lockers', type: 'obj', action: handleB1RightLocker },
     { id: 'b1rt-shelves', type: 'obj', action: () => audio.playClick() },
     { id: 'b1rt-dark-corner', type: 'obj', action: id => triggerMonsterTrap('B1_right', id) },
-    { id: 'b1rt-door', type: 'nav', action: walkTo('B1') }
+    { id: 'b1rt-door', type: 'back', action: walkTo('B1') }
   ],
 
   'library_boss': [
     { id: 'lb-left-window', type: 'nav', action: walkTo('library') },
     { id: 'lb-back-bookshelf', type: 'obj', action: () => audio.playClick() },
     { id: 'lb-desk-book', type: 'obj', action: handleLibraryBossBook },
-    { id: 'lb-back-door', type: 'nav', action: walkTo('B1') }
+    { id: 'lb-back-door', type: 'back', action: walkTo('B1') }
   ],
 
   'library': [
-    { id: 'lib-right-window', type: 'nav', action: walkTo('library_boss') },
+    { id: 'lib-right-window', type: 'back', action: walkTo('library_boss') },
     { id: 'lib-left-shelf', type: 'obj', action: handleLibrarySecretShelf },
     { id: 'lib-middle-shelf', type: 'obj', action: id => triggerMonsterTrap('library', id) },
     { id: 'lib-exit-door', type: 'nav', action: handleLibraryDoor }
@@ -145,31 +148,31 @@ const roomHotspots = {
     { id: 'res-kitchen', type: 'obj', action: id => triggerMonsterTrap('restaurant', id) },
     { id: 'res-trash', type: 'obj', action: id => triggerMonsterTrap('restaurant', id) },
     { id: 'res-right-space', type: 'nav', action: handleGoToRestaurantToilet },
-    { id: 'res-back-library', type: 'nav', action: walkTo('library') }
+    { id: 'res-back-library', type: 'back', action: walkTo('library') }
   ],
 
   'restaurant_toilet': [
     { id: 'rt-forward-door', type: 'nav', action: walkTo('toilet') },
-    { id: 'rt-back-res', type: 'nav', action: walkTo('restaurant') }
+    { id: 'rt-back-res', type: 'back', action: walkTo('restaurant') }
   ],
 
   'toilet': [
     { id: 'toi-tile', type: 'obj', action: handleToiletFloorTile },
     { id: 'toi-stall-right', type: 'nav', action: walkTo('skibiditoilet') },
     { id: 'toi-mirror', type: 'obj', action: handleToiletMirror },
-    { id: 'toi-back-hall', type: 'nav', action: walkTo('restaurant_toilet') }
+    { id: 'toi-back-hall', type: 'back', action: walkTo('restaurant_toilet') }
   ],
 
   'skibiditoilet': [
     { id: 'st-toilet-bowl', type: 'obj', action: triggerSkibidiEvent },
-    { id: 'st-back-toilet', type: 'nav', action: walkTo('toilet') }
+    { id: 'st-back-toilet', type: 'back', action: walkTo('toilet') }
   ],
 
   'EXIT': [
     { id: 'ex-fire-cab', type: 'obj', action: handleExitFireCabinet },
     { id: 'ex-dark-corridor', type: 'obj', action: id => triggerMonsterTrap('EXIT', id) },
     { id: 'ex-final-door', type: 'nav', action: handleFinalExitDoor },
-    { id: 'ex-back-res', type: 'nav', action: walkTo('restaurant') }
+    { id: 'ex-back-res', type: 'back', action: walkTo('restaurant') }
   ]
 };
 
@@ -303,14 +306,6 @@ function changeRoom(room) {
   stage.focus({preventScroll:true});
 }
 
-// Arrow direction is deliberately independent of whether a door is unlocked.
-const directions = {
-  'b1-back-stairs': 180, 'b1r-door': 180, 'b1rt-door': 180,
-  'lb-left-window': -90, 'lib-right-window': 90, 'res-right-space': 90,
-  'res-back-library': 180, 'rt-back-res': 180, 'toi-back-hall': 180,
-  'toi-stall-right': 90, 'st-back-toilet': 180, 'ex-back-res': 180
-};
-
 function highlight(spot) {
   if (activeSpot) activeSpot.classList.remove('active');
   activeSpot = spot;
@@ -337,17 +332,16 @@ function updateRoomView() {
   hotspots.replaceChildren();
   for (const spot of roomHotspots[gameState.currentRoom]) {
     const {label,points,anchor} = roomTargets[spot.id];
-    const nav = spot.type === 'nav';
     const el = document.createElement('button');
     el.className = 'spot ' + spot.type;
     el.dataset.spot = spot.id;
-    el.setAttribute('aria-label', label + (nav ? ' 이동' : ' 조사'));
-    const arrow = nav ? '<svg class="icon"><use href="#forward"/></svg>' : '';
+    el.setAttribute('aria-label', label + (spot.type === 'obj' ? ' 조사' : ' 이동'));
+    const arrow = spot.type === 'back' ? '<svg class="icon" aria-hidden="true"><use href="#back"/></svg>' : '';
     el.innerHTML = `
       <svg class="outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <polygon points="${points.join(' ')}"/>
       </svg>
-      <span class="pin" style="left:${anchor[0]}%;top:${anchor[1]}%;--turn:${directions[spot.id] || 0}deg">
+      <span class="pin" style="left:${anchor[0]}%;top:${anchor[1]}%">
         <span class="pin-mark">${arrow}</span>
       </span>`;
     el.onpointerenter = e => { if (e.pointerType !== 'touch' && canExplore()) highlight(el); };

@@ -233,12 +233,14 @@ kbd { font: bold 12px/18px var(--mono); border: 1px solid #fff6; width: 20px }
 .pin-mark, .mini-pin { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 100%; border: 1px solid #f2efd5b8; background: #0006; box-shadow: 0 1px 4px #000a, 0 0 16px #ffffd521; transition: transform .14s }
 .pin-mark::before, .mini-pin::before { content: ""; width: 6px; height: 6px; border-radius: 100%; background: currentColor; box-shadow: 0 0 6px #fff9 }
 .mini-pin { margin: 0 2px }
-.nav .pin-mark { width: 32px; height: 32px; border-color: currentColor; background: #0c0b09ad }
-.nav .pin-mark::before { display: none }
-.nav .icon { stroke-width: 2.2; transform: rotate(var(--turn,0deg)) }
+/* Keep the touch target live even when the marker itself is hidden. */
+#hotspots-container:not(.show-ranges) .spot:not(.back, .active) .pin-mark { opacity: 0 }
+.back .pin-mark { width: 32px; height: 32px; border-color: currentColor; background: #0c0b09ad }
+.back .pin-mark::before { display: none }
+.back .icon { stroke-width: 2.2 }
 .show-ranges .outline polygon { fill-opacity: .09; stroke-opacity: .76 }
 .show-ranges .spot, .spot.active { color: var(--amber) }
-.show-ranges .nav, .nav.active { color: #fcfff5 }
+.show-ranges .back, .back.active { color: #fcfff5 }
 .spot.active polygon { fill-opacity: .18; stroke-opacity: 1; stroke-width: 2px }
 .spot.active .pin-mark { background: var(--ink); color: #171610; transform: scale(1.12); box-shadow: 0 0 16px #fff6 }
 #spot-caption, #toast-notify {
@@ -302,7 +304,7 @@ kbd { font: bold 12px/18px var(--mono); border: 1px solid #fff6; width: 20px }
   .inventory { gap: 6px }
   .icon { width: 19px; height: 19px }
   #spot-caption { font-size: 12px; padding: 3px 8px }
-  .nav .pin-mark { width: 26px; height: 26px }
+  .back .pin-mark { width: 26px; height: 26px }
   .pin-mark { width: 15px; height: 15px }
   .pin-mark::before { width: 5px; height: 5px }
   #lives-container i { width: 7px; height: 15px }
