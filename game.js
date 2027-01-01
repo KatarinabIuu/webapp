@@ -1,6 +1,7 @@
 const initialState = {
   currentRoom: 'B2',
-  maxStrikes: 5,
+  maxStrikes: 3,
+  captures: 0,
   livesLost: 0,
   inventory: [],
   isJumpscarePlaying: false,
@@ -29,7 +30,7 @@ const roomMonsters = {
   restaurant:'./restaurant_ntt.png', EXIT:'./EXIT_ntt.png'
 };
 const preloadedImages = {};
-for(const file of new Set([...Object.values(roomMonsters), ...Object.values(strideSheets)])) {
+for(const file of new Set([...Object.values(roomMonsters), ...Object.values(strideSheets), ...Object.values(directionSheets)])) {
   const img=new Image();
   img.src=file;
   img.decode?.().catch(()=>{});
@@ -225,16 +226,18 @@ function updateHud() {
 function caught() {
   if(!canExplore())return;
   gameState.isJumpscarePlaying=true;
-  gameState.livesLost++;
+  gameState.captures++;
+  freeMouse();
   releaseControls(); showToast('');
   audio.stopSad();
   playArea.inert=true;
   // Face the actual attacker, keeping this passage as the attack backdrop.
   player.a=Math.atan2(enemy.y-player.y,enemy.x-player.x);
   view.draw(player,null,clock);
-  playEncounter(level.id,()=> {
+  playEncounter(level.id,escaped=> {
     gameState.isJumpscarePlaying=false;
     playArea.inert=false;
+    if(!escaped) gameState.livesLost++;
     updateLivesDisplay();
     if(gameState.livesLost>=gameState.maxStrikes) {
       gameState.isGameOver=true;
@@ -243,11 +246,17 @@ function caught() {
       return;
     }
     enemy.reset();
-    sinceEntry=sprintTime=0;grace=12;
-    placePlayer();
+    sinceEntry=sprintTime=exposure=0;
+    grace=escaped?7:12;
+    byId('danger').style.opacity=0;
+    if(escaped) {
+      stamina=1;
+      winded=false;
+    } else placePlayer();
+    stage.focus({preventScroll:true});
     view.draw(player,null,clock);
     updateHud();
-    showToast('입구에서 정신을 차렸다. 소지품은 그대로다.');
+    showToast(escaped?'놈이 물러났다. 지금 도망쳐야 한다.':'입구에서 정신을 차렸다. 소지품은 그대로다.');
   });
 }
 

@@ -1,0 +1,96 @@
+#bleed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#resist {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(13%, env(safe-area-inset-bottom));
+  width: min(90vw, 21em);
+  font-size: clamp(14px, 2.1vmin, 20px);
+  letter-spacing: .02em;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  touch-action: none;
+}
+#resist:not([data-state]),
+#resist:not([data-state="resist"]) > :not(.breakout-result),
+#resist[data-state="resist"] .breakout-result,
+#resist .breakout-tap { display: none }
+#resist[data-state="resist"] {
+  pointer-events: auto;
+  background: #090503ec;
+  padding: .85em 1em .66em;
+  box-shadow: 0 4px 24px #0b0000b3;
+  border: 1px solid #f8e3c344;
+}
+#resist:disabled { opacity: 1; -webkit-text-fill-color: currentColor }
+.breakout-action {
+  display: flex;
+  align-items: center;
+  gap: .6em;
+}
+.breakout-action kbd, .breakout-tap {
+  color: #180d06;
+  background: var(--amber);
+  padding: .28em .58em;
+  border: 0;
+  box-shadow: 0 2px #94654d;
+  border-radius: 2px;
+  transform: translateY(calc(2px * var(--press)));
+}
+.breakout-action kbd {
+  font: 700 .96em var(--mono);
+  letter-spacing: .085em;
+}
+.breakout-score {
+  margin-left: auto;
+  font: 700 .95em var(--mono);
+  color: #d6c5ad;
+  letter-spacing: -.04em;
+}
+.breakout-score b { color: var(--amber); font-size: 1.22em }
+.breakout-progress {
+  display: flex;
+  gap: 3px;
+  height: .55em;
+  transform: skewX(-10deg);
+  margin: .8em 0 .4em;
+}
+.breakout-progress i { flex: 1; background: #ffdfb82b }
+.breakout-progress .full {
+  background: var(--amber);
+  box-shadow: 0 0 calc(6px * var(--press)) #ffc57470;
+}
+.breakout-timer { display: block; background: #590e09; height: 3px }
+.breakout-timer i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--red);
+  box-shadow: 0 0 6px #ff463c6e;
+}
+.breakout-result {
+  display: block;
+  font-size: 1.1em;
+  letter-spacing: .12em;
+  color: var(--amber);
+  text-shadow: 0 2px 5px #000, 0 0 10px #000, 0 0 32px #000;
+  padding: 1.35em 0;
+}
+#resist[data-state="spent"] .breakout-result { color: #ffc1b2; letter-spacing: .05em }
+@media (pointer: coarse) {
+  #resist .breakout-tap { display: inline-block }
+}
+@media (max-width: 340px) {
+  #resist { font-size: 13px; width: 95vw }
+  .breakout-action { gap: .4em }
+}
+@media (max-height: 480px) {
+  #resist { bottom: max(6%, env(safe-area-inset-bottom)) }
+}

@@ -1,102 +1,210 @@
-// The mantle, rear feelers and both gold-tipped arms are individual parts of
-// B_ntt.png. Coordinates below follow the original 1264 px illustration.
+// Everything from the crown to the gripping tips uses the original 1264 px B2 art.
 window.drawBasementCrawl = (() => {
   const tau = Math.PI*2;
   const cache = new WeakMap();
+
+  // Straighten the ribbed surface of each arm once, including its gold tip.
+  // Rows are [height, left edge, right edge] in B_ntt.png. This also works
+  // from file:// since there's no pixel readback from the image.
+  function armSkin(source, rows) {
+    const skin=makeSurface(96,384);
+    const start=rows[0][0], step=(rows.at(-1)[0]-start)/384;
+    for(let i=0,j=1;i<384;i++){
+      const y=start+step*i;
+      while(rows[j][0]<y) j++;
+      const [y0,l0,r0]=rows[j-1], [y1,l1,r1]=rows[j];
+      const t=(y-y0)/(y1-y0);
+      const l=l0+(l1-l0)*t, r=r0+(r1-r0)*t;
+      skin.drawImage(source,l*.5,y*.5,(r-l)*.5,step*.5,0,i,96,1);
+    }
+    const shade=skin.createLinearGradient(0,0,0,384);
+    for(const [u,a] of [[0,.7],[.10,.09],[.22,0],[.34,.37],[.6,0],[1,.03]])
+      shade.addColorStop(u,'rgba(23,17,3,'+a+')');
+    skin.fillStyle=shade;
+    skin.fillRect(0,0,96,384);
+    skin.globalCompositeOperation='destination-in';
+    const seam=skin.createLinearGradient(0,0,0,34);
+    seam.addColorStop(0,'transparent');
+    seam.addColorStop(1,'black');
+    skin.fillStyle=seam;
+    skin.fillRect(0,0,96,384);
+    return skin.canvas;
+  }
+
+  // Reuse the pitted inner edges in the opening between the split shells.
+  // The dark centre stays visible even in the closest attack pose.
+  function throat(source) {
+    const mouth=makeSurface(112,224);
+    mouth.beginPath();
+    mouth.ellipse(56,112,56,112,0,0,tau);
+    mouth.clip();
+    mouth.fillStyle='#090303';
+    mouth.fillRect(0,0,112,224);
+    mouth.drawImage(source,298,87,28,97,0,0,56,224);
+    mouth.drawImage(source,340,87,28,97,56,0,56,224);
+    mouth.globalCompositeOperation='multiply';
+    mouth.fillStyle='#862520';
+    mouth.fillRect(0,0,112,224);
+    const dark=mouth.createRadialGradient(56,56,19,56,56,57);
+    dark.addColorStop(0,'#090303');
+    dark.addColorStop(.55,'#15060538');
+    dark.addColorStop(1,'#090302');
+    mouth.scale(1,2);
+    mouth.fillStyle=dark;
+    mouth.fillRect(0,0,112,112);
+    const centre=mouth.createLinearGradient(29,0,83,0);
+    centre.addColorStop(0,'transparent');
+    centre.addColorStop(.5,'#060101');
+    centre.addColorStop(1,'transparent');
+    mouth.fillStyle=centre;
+    mouth.fillRect(0,0,112,112);
+    return mouth.canvas;
+  }
+
   function separate(sprite) {
     if (cache.has(sprite)) return cache.get(sprite);
     const source = makeSurface(632,632);
     source.filter = 'saturate(.74) brightness(.86) contrast(1.1)';
     source.drawImage(sprite,0,0,632,632);
-    const left='M478 449 C562 353 652 379 620 460 Q569 474 535 526 C488 619 492 791 395 887 Q244 1063 140 1177 L90 1188 C307 751 252 764 382 551 Z';
-    const right='M666 397 C687 368 730 383 736 420 C748 602 995 789 1044 963 Q1111 1143 1183 1228 L1125 1220 C862 1056 764 941 722 819 Q673 590 663 442 Z';
-    const curl='M638 411 L672 428 C675 636 541 752 570 886 Q579 993 745 1070 L705 1082 C548 1057 478 950 476 847 C469 719 628 595 638 411Z';
-    function part(path,...remove) {
+    function part(path) {
       const cut = makeSurface(632,632);
       cut.scale(.5,.5);
-      cut.save();
       cut.clip(new Path2D(path));
       cut.drawImage(source.canvas,0,0,1264,1264);
-      cut.globalCompositeOperation='destination-out';
-      for(const mask of remove) cut.fill(new Path2D(mask));
-      cut.restore();
       return cut.canvas;
     }
     const parts = {
-      crownL:part('M280 264 L304 172 H473 L466 36 H541 L548 198 L575 287 L596 398 L540 404 L485 381 L390 319 L286 380 Z'),
-      crownR:part('M708 355 L782 274 L849 175 H939 L934 336 L847 373 L826 419 L789 423 L721 379Z'),
-      finL:part('M64 517 L104 357 L389 367 L526 445 L514 472 L475 469 L344 531 L307 523 L300 468 L245 510Z',left),
-      finR:part('M731 388 L805 432 Q855 410 912 336 L1142 350 L1203 553 L1047 518 L937 444 Q825 550 745 467 Z'),
-      skirtL:part('M614 470 L417 553 L19 619 L30 899 L124 885 L258 724 L465 610 L604 553 Z',left,curl),
-      skirtR:part('M738 484 L837 499 L1001 519 L1125 557 L1237 704 L1222 766 L1095 693 L1120 893 H989 L821 708 L785 601 Z',right),
-      tail:part('M645 468 L692 495 L705 743 L766 998 L708 998 L708 887 L622 942 L601 853 L565 768 L610 554Z',right,curl),
-      curl:part(curl),
-      abdomen:part('M572 349 L706 283 L741 364 L761 503 L671 598 L576 542 L540 422Z'),
-      left:part(left),
-      right:part(right),
+      throat:throat(source.canvas),
+      abdomen:part('M549 389 Q651 297 752 384 C842 514 734 588 650 597 C551 586 459 515 549 389Z'),
       jawL:part('M666 157 Q630 275 651 399 C539 354 541 199 632 151 Q663 141 666 157Z'),
-      jawR:part('M666 157 C694 121 783 202 742 313 Q717 377 651 399 Q670 263 666 157Z')
+      jawR:part('M666 157 C694 121 783 202 742 313 Q717 377 651 399 Q670 263 666 157Z'),
+      left:armSkin(source.canvas,[
+        [412,548,610],[460,480,572],[500,438,546],[560,395,515],[620,352,490],
+        [680,320,480],[740,289,463],[780,272,448],[840,250,417],[900,230,377],
+        [960,208,328],[1020,186,272],[1080,159,215],[1140,128,156],[1160,118,133]
+      ]),
+      right:armSkin(source.canvas,[
+        [410,668,731],[460,663,737],[520,675,752],[580,688,783],[640,702,820],
+        [700,716,872],[760,723,920],[820,732,963],[880,752,998],[940,790,1026],
+        [1000,845,1050],[1060,908,1076],[1120,986,1106],[1160,1045,1130],[1200,1126,1157]
+      ])
     };
-    // The front arm obscures part of the coiled feeler in the source.
-    // Continue the same textured taper behind it so it stays connected on lift.
-    const bridge=parts.skirtL.getContext('2d');
-    bridge.save();
-    bridge.translate(309,635);
-    bridge.rotate(-.41);
-    bridge.beginPath();
-    bridge.ellipse(131,1,165,38,0,0,tau);
-    bridge.clip();
-    bridge.drawImage(source.canvas,182,203,17,15,-36,-44,344,98);
-    bridge.globalCompositeOperation='source-atop';
-    bridge.fillStyle='#2119066e';
-    bridge.fillRect(-35,-50,345,99);
-    bridge.restore();
+    const body=parts.abdomen.getContext('2d');
+    const shade=body.createRadialGradient(653,404,64,653,440,159);
+    shade.addColorStop(0,'transparent');
+    shade.addColorStop(.68,'#28160054');
+    shade.addColorStop(1,'#100c04d9');
+    body.fillStyle=shade;
+    body.fillRect(475,343,365,265);
     cache.set(sprite,parts);
     return parts;
   }
 
-  function swing(ctx,image,px,py,angle,stretch=1) {
+  // A sloping shoulder, rounded knee, bowed shank and hooked tip. Project
+  // the joints first, then wrap the original arm skin along the silhouette.
+  const radius=[29,35,39,41,40,39,39,40,42,43,43,44,47,51,55,58,59,57,54,48,41,32,23,14,8,2];
+  const texel=[0,12,24,34,43,50,56,62,69,76,83,92,105,122,140,161,181,204,226,248,271,294,317,340,363,384];
+  function leg(ctx,skin,{root,knee,ankle,tip,size,depth,grab,side}) {
+    const points=[root];
+    function curve(cx,cy,end,count) {
+      const p=points.at(-1);
+      for(let i=1;i<=count;i++) {
+        const t=i/count,s=1-t;
+        points.push({x:s*s*p.x+2*s*t*cx+t*t*end.x,y:s*s*p.y+2*s*t*cy+t*t*end.y});
+      }
+    }
+    const dx=ankle.x-knee.x,dy=ankle.y-knee.y;
+    const bend=(knee.x-root.x)*.34;
+    curve(root.x+bend,root.y+63,{x:knee.x-bend,y:knee.y+.34*(root.y-knee.y)},5);
+    curve(knee.x,knee.y,{x:knee.x+dx*.31,y:knee.y+dy*.31},6);
+    curve(ankle.x+.15*dx,ankle.y-.52*dy,ankle,9);
+    curve(ankle.x+.10*dx,ankle.y+.49*(tip.y-ankle.y),tip,5);
+
+    // Unfold out of the planted pose, then rake back around the camera.
+    if(grab>0){
+      const extend=ramp(grab,0,.48), lift=ramp(grab,.46,.84), close=ramp(grab,.71,1);
+      for(let i=1;i<points.length;i++){
+        const t=i/(points.length-1), s=1-t;
+        const a=3*t*s*s, b=3*t*t*s, c=t*t*t;
+        const x=a*(164+225*lift)+b*(495+161*lift-320*close)+c*(791-181*lift-513*close);
+        const y=a*(-858+393*lift)+b*(-680-65*lift)+c*(-356-709*lift);
+        points[i].x+=extend*(root.x*s*s*s+side*x-points[i].x);
+        points[i].y+=extend*(root.y*s*s*s+y-points[i].y);
+      }
+    }
+    const rim=[];
+    for(let i=0;i<points.length;i++){
+      const p=points[Math.max(i-1,0)], q=points[Math.min(i+1,points.length-1)];
+      const x=q.y-p.y, y=p.x-q.x;
+      const r=size*radius[i]/Math.max(.01,Math.hypot(x,y));
+      rim.push({x:x*r,y:y*r});
+    }
     ctx.save();
-    ctx.translate(px,py);
-    ctx.rotate(angle);
-    ctx.scale(1,stretch);
-    ctx.drawImage(image,-px,-py,1264,1264);
+    ctx.beginPath();
+    for(let i=0;i<points.length;i++) ctx.lineTo(points[i].x+rim[i].x,points[i].y+rim[i].y);
+    for(let i=points.length-1;i>=0;i--) ctx.lineTo(points[i].x-rim[i].x,points[i].y-rim[i].y);
+    ctx.clip();
+    for(let i=0;i<points.length-1;i++) {
+      const p=points[i],q=points[i+1];
+      const x=q.x-p.x,y=q.y-p.y,d=Math.max(.01,Math.hypot(x,y));
+      ctx.save();
+      ctx.transform(y/d,-x/d,x/d,y/d,p.x,p.y);
+      // The tips pass inches from the lens on a grab, so give their taper
+      // additional texture samples only while the camera can resolve them.
+      const n=grab>.5 && i>14 ? 4 : 1;
+      const h=(texel[i+1]-texel[i])/n, step=d/n;
+      for(let j=0;j<n;j++){
+        const w=size*(Math.max(radius[i],radius[i+1])+(radius[i+1]-radius[i])*j/n)*1.035;
+        const v=texel[i]+j*h;
+        const overlap=Math.min(skin.height-v-h,(w*.43+2)*h/step);
+        ctx.drawImage(skin,0,v,skin.width,h+overlap,-w,step*j-1,w*2,step*(1+overlap/h)+1);
+      }
+      ctx.restore();
+    }
+    if(depth<300) {
+      ctx.fillStyle='#110e08';
+      ctx.globalAlpha*=Math.min(.65,(300-depth)*.00065);
+      ctx.fillRect(-1600,-1500,3200,2200);
+    }
     ctx.restore();
   }
 
-  // Project the two chains of flexing segments towards the lens. Each arm
-  // plants its tip, pulls the mantle forward, then curls up on the return.
-  function pull(ctx,image,side,cycle,reach,bob) {
-    const left=side<0;
-    const swing=Math.max(0,(cycle-.57)/.43);
-    const lift=Math.sin(Math.PI*swing);
-    const plant=cycle<.57 ? 1-cycle/.57 : swing*swing*(3-2*swing);
-    const pluck=reach*(left ? .94 : 1);
-    const length=left?793:824, start=388;
-    const tipY=1170-158*lift*(1-pluck)+plant*29-bob-pluck*164;
-    const steps=18;
-    const joints=[];
-    for(let i=0;i<=steps;i++){
-      const u=i/steps;
-      const wave=Math.sin(u*4.1-cycle*tau)*Math.sin(Math.PI*u);
-      const depth=1+(.25*(plant-.55)+pluck*.52)*u;
-      const srcX=(left?579:698)+side*(left?470:468)*u;
-      const srcY=start+length*u;
-      const x=srcX+side*(wave*36+u*u*(100*(plant-.6)-lift*144)+pluck*(189*u-258*u*u));
-      const y=start+(tipY-start)*u-(45*lift+pluck*55)*Math.sin(Math.PI*u);
-      joints.push({x,y,srcX,srcY,depth});
+  // Foot x/z, raised knee x/z/height, thickness. The last, slender pair
+  // are the former feelers, now probing the floor on the inside of the stride.
+  // The diagonally opposed groups take turns supporting the animal. During
+  // stance each tip moves backwards at walking speed before projection.
+  const pairs=[
+    [261,481,280,391,862,1.03],
+    [601,136,462,144,1029,.84],
+    [551,-248,463,-192,893,.76],
+    [199,-486,209,-410,736,.68],
+    [91,287,146,259,651,.42]
+  ];
+  function legs(phase,direction,reach,bob,rock) {
+    const list=[], s=Math.sin(direction), c=Math.cos(direction);
+    function project(x,z,height){
+      const depth=z*c-x*s;
+      return {x:(x*c+z*s)*(1+.00023*depth), y:-height+depth*(.155-height*.00019),depth};
     }
-    for(let i=0;i<steps;i++){
-      const p=joints[i],q=joints[i+1], h=q.srcY-p.srcY;
-      const sx=(p.depth+q.depth)*.5, skew=(q.x-p.x-(q.srcX-p.srcX)*sx)/h;
-      ctx.save();
-      ctx.transform(sx,0,skew,(q.y-p.y)/h,p.x,p.y);
-      ctx.drawImage(image,0,p.srcY*.5,image.width,(h+5)*.5,-p.srcX,0,1264,h+5);
-      ctx.restore();
+    for(const side of [-1,1]) for(let i=0;i<pairs.length;i++) {
+      const [fx,fz,kx,kz,ky,size]=pairs[i];
+      const opposite=(i%2===0)===(side>0);
+      const cycle=(phase+(opposite ? .5 : 0)+i*.028)%1;
+      const swing=clamp01((cycle-.52)/.48);
+      const lift=Math.sin(Math.PI*swing);
+      const stride=(1.08*1140/.689)*(.26-cycle+swing*swing*(3-2*swing));
+      const grab=i===0 ? ramp(reach,side<0 ? .075 : .14,side<0 ? .96 : 1) : 0;
+      const tip=project(side*(fx-82*lift),fz+stride,lift*199);
+      const root=project(side*77,fz*.15,709-bob-i*8);
+      root.x+=rock;
+      const knee=project(side*(kx+lift*55),kz+stride*.3,ky+lift*124-bob*.54);
+      const ankle=project(side*(fx+62-lift*38),fz+stride*.86,267+lift*158);
+      list.push({root,knee,ankle,tip,depth:knee.depth+270*grab,size:size*(1+.00038*knee.depth+grab*.55),side,grab,lift});
     }
+    return list.sort((a,b)=>a.depth-b.depth);
   }
 
-  return function drawBasementCrawl(ctx,sprite,phase,lunge) {
+  return function drawBasementCrawl(ctx,sprite,phase,lunge,direction=0,headTurn=direction) {
     if(!sprite.naturalWidth) return;
     const parts=separate(sprite);
     const reach=clamp01(lunge),t=phase*tau;
@@ -104,36 +212,40 @@ window.drawBasementCrawl = (() => {
     const bob=(Math.cos(2*t+.45)*26-9)*(1-reach);
     ctx.save();
     ctx.scale(1/1140,1/1140);
-    ctx.translate(-655+rock,-1165+bob);
-    for(const side of [-1,1]) {
-      const a=t+(side>0?Math.PI:0);
-      swing(ctx,side<0?parts.crownL:parts.crownR,656,390,
-        side*.1*Math.sin(a+1),1+.09*Math.cos(t+side));
-      swing(ctx,side<0?parts.skirtL:parts.skirtR,658,484,
-        .155*Math.sin(a+.5)-side*.26*reach,.9+.1*Math.cos(t*2+side));
-      swing(ctx,side<0?parts.finL:parts.finR,648,431,
-        .185*Math.sin(a+1.6)-side*.45*reach,1+.14*Math.sin(t+side));
+    const limbs=legs(phase,direction,reach,bob,rock);
+    for(const {tip,grab,lift,size} of limbs) {
+      const contact=clamp01(1-grab*6)*clamp01(1-lift*1.85);
+      if(contact>0) shadowAt(ctx,tip.x,tip.depth*.155,79*size,17*size,.88*contact);
     }
-    swing(ctx,parts.tail,652,482,.105*Math.sin(t-1.1),.93+.032*Math.cos(t));
+    const draw=limb=>leg(ctx,limb.side<0?parts.left:parts.right,limb);
+    for(const limb of limbs) if(limb.depth<0) draw(limb);
     ctx.save();
-    ctx.beginPath();ctx.ellipse(650,454,106,112,0,0,tau);ctx.clip();
-    ctx.drawImage(sprite,552,373,190,186,535,333,234,244);
+    ctx.translate(rock,-702+bob);
+    ctx.scale(1.23+.08*Math.abs(Math.sin(direction)),1.21);
+    ctx.drawImage(parts.abdomen,-652,-455,1264,1264);
     ctx.restore();
-    swing(ctx,parts.abdomen,653,433,.03*Math.sin(t));
-    swing(ctx,parts.curl,654,443,.18*Math.sin(t+.35),.95+.07*Math.cos(t));
-    pull(ctx,parts.left,-1,(phase+.5)%1,reach,bob);
-    pull(ctx,parts.right,1,phase%1,reach,bob);
+    for(const limb of limbs) if(limb.depth>=0) draw(limb);
 
-    ctx.translate(653,390);
-    ctx.rotate(.068*Math.sin(t+.51)*(1-reach));
-    ctx.scale(1+.15*reach,1+.15*reach);
-    const gape=.012+.018*(1+Math.sin(2*t))+.156*reach;
-    ctx.fillStyle='#0b0705';ctx.beginPath();
-    ctx.ellipse(5,-108,30+65*gape,111,0,0,tau);ctx.fill();
-    for(const side of [-1,1]){
-      ctx.save();ctx.rotate(side*gape);
-      ctx.drawImage(side<0?parts.jawL:parts.jawR,-653,-390,1264,1264);
+    ctx.translate(rock,-754+bob);
+    ctx.rotate(.068*Math.sin(t+.51)*(1-reach)+.11*Math.sin(headTurn-direction));
+    ctx.scale(1.17+.15*reach,1.17+.15*reach);
+    ctx.translate(Math.sin(headTurn)*43,0);
+    let turned=false;
+    if(Math.abs(headTurn)>.45 && typeof drawSquidAngle==='function'){
+      ctx.save();
+      ctx.translate(0,-117);
+      turned=drawSquidAngle(ctx,headTurn)!==false;
       ctx.restore();
+    }
+    if(!turned){
+      const gape=.012+.018*(1+Math.sin(2*t))+.156*reach;
+      const width=28+126*gape;
+      ctx.drawImage(parts.throat,5-width,-220,width*2,224);
+      for(const side of [-1,1]){
+        ctx.save();ctx.rotate(side*gape);
+        ctx.drawImage(side<0?parts.jawL:parts.jawR,-653,-390,1264,1264);
+        ctx.restore();
+      }
     }
     ctx.restore();
   };

@@ -178,20 +178,22 @@ function gait(kind,step,chasing,closing,grab) {
 }
 
 let walkerLayer;
-function drawWalker(ctx,profile,stalker,time,distance,light=.85,turn=0,attack=0) {
+function drawWalker(ctx,profile,stalker,time,distance,light=.85,body=0,attack=0,headAngle=body) {
+  const turn=Math.sin(body);
+  const reaction=attack?0:stalker.reaction;
   const {kind}=profile, chasing=stalker.mode==='chase';
   const crawler=kind==='restaurant', basement=kind==='basement';
   const step=stepNumber(kind,stalker.travel)+attack*.64;
-  const closing=chasing?ramp(1.4-distance,0,.56):0;
-  const grab=chasing?ramp(.86-distance,0,.46):0;
+  const closing=chasing&&!reaction?ramp(1.4-distance,0,.56):0;
+  const grab=chasing&&!reaction?ramp(.86-distance,0,.46):0;
   const {pose,mirror,height,bob,roll,side,wave}=gait(kind,step,chasing,closing,grab);
   const breath=Math.sin(time*3.7)*.007;
   if(!attack) {
     shadowAt(ctx,0,0,basement?.5:crawler?.41:.33,.072,.83);
-    if(grab===0) {
-      const contact=(basement?.32:crawler?-.215:-.068)*side;
+    if(grab===0 && !basement) {
+      const contact=(crawler?-.215:-.068)*side;
       const weight=ramp(step%1,.46,.95);
-      shadowAt(ctx,contact,.005,basement?.105:.084,.026,.83*(1-weight));
+      shadowAt(ctx,contact,.005,.084,.026,.83*(1-weight));
       shadowAt(ctx,-contact,0,.08,.022,.79*weight);
     }
   }
@@ -209,15 +211,15 @@ function drawWalker(ctx,profile,stalker,time,distance,light=.85,turn=0,attack=0)
     ink.translate(0,.009*closing);
     ink.rotate(.037*turn);
     ink.scale(size,size);
-    drawBasementCrawl(ink,sprite,step/2,.04+.26*closing+.48*grab);
-  } else {
-    const cell=walkingPose(kind,pose);
+    drawBasementCrawl(ink,sprite,step/2,.26*closing+.48*grab,body,headAngle);
+  } else if(!drawPatrol(ink,kind,step,body,headAngle,reaction,breath)) {
+    const cell=walkingPose(kind,reaction?0:pose);
     const bulk=kind==='exit',lean=(bulk?.036:crawler?.052:.024)*wave;
     // Keep the feet on the floor and lean into a corner from the shoulder.
-    const reach=height+breath;
+    const reach=height+breath-(reaction?.055*Math.sin(Math.PI*reaction/.27):0);
     const head=cell?(1-cell.chin)*reach:.72;
     ink.translate(-lean*(1-grab)+turn*.04,-head-bob);
-    ink.rotate(roll+turn*.083);
+    ink.rotate(roll+turn*.083+(reaction?.16*Math.sin(Math.PI*reaction/.27):0));
     ink.scale(mirror*(1-.12*Math.abs(turn)),1);
     if(cell) {
       ink.scale(reach,reach);

@@ -26,6 +26,15 @@ function clearLine(grid, x0, y0, x1, y1) {
   return true;
 }
 
+function signedAngle(a) {
+  return Math.atan2(Math.sin(a),Math.cos(a));
+}
+
+function rotateTowards(from,to,amount) {
+  const diff=signedAngle(to-from);
+  return signedAngle(from+Math.max(-amount, Math.min(amount,diff)));
+}
+
 class Stalker {
   constructor(grid, speed = 1.6) {
     this.grid = grid;
@@ -52,8 +61,9 @@ class Stalker {
     this.active = this.visible = this.caught = false;
     this.mode = 'idle';
     this.x = this.y = this.a = this.travel = 0;
+    this.facing = this.headFacing = this.reaction = 0;
     this.memory = this.listen = this.scan = this.chasing = 0;
-    this.goal = -1;
+    this.goal = this.investigate = -1;
     this.path.length = 0;
   }
 
@@ -79,6 +89,36 @@ class Stalker {
     return count;
   }
 
+  // Approach a disturbance by crossing an aisle first when there is room.
+  // Avoid materialising on screen. Only the original noise position is known.
+  crossing(player,count) {
+    let best=null, high=-Infinity;
+    for(let j=1;j<count;j++) {
+      const start=this.queue[j], x=this.cx(start), y=this.cy(start);
+      const dx=x-player.x,dy=y-player.y,d=Math.hypot(dx,dy);
+      if(d<2.85||d>6.5||this.distance[start]>9)continue;
+      const hidden=!clearLine(this.grid,x,y,player.x,player.y);
+      if(!hidden && dx*Math.cos(player.a)+dy*Math.sin(player.a)>d*.28)continue;
+      for(const next of this.links[start]) {
+        const inc=next-start, vx=this.cx(next)-x, vy=this.cy(next)-y;
+        if(dx*vx+dy*vy<-.21*d)continue;
+        let exposed=0;
+        for(let n=1;n<=4;n++){
+          const end=start+n*inc;
+          if(!this.links[end]?.length)break;
+          const ex=this.cx(end),ey=this.cy(end);
+          const range=Math.hypot(ex-player.x,ey-player.y);
+          if(range>7.5 || !clearLine(this.grid,ex,ey,player.x,player.y))continue;
+          exposed++;
+          if(n<2||exposed<2)continue;
+          const score=Math.random()*3+Number(hidden)*3+exposed*.45-range;
+          if(score>high){high=score;best={start,end};}
+        }
+      }
+    }
+    return best;
+  }
+
   spawn(player) {
     this.reset();
     if (this.grid[Math.floor(player.y)]?.[Math.floor(player.x)] !== '.') return false;
@@ -98,6 +138,8 @@ class Stalker {
       score = weight;
     }
     if (best < 0) return false;
+    const pass = Math.random()<.74 && this.crossing(player,count);
+    if(pass)best=pass.start;
     this.active = true;
     this.mode = 'patrol';
     this.x = this.cx(best);
@@ -107,7 +149,13 @@ class Stalker {
     // patrols are independent of the player until a sound or sighting.
     let first = best;
     while (this.distance[first] > 2) first = this.parent[first];
-    this.a = Math.atan2(this.cy(this.parent[best])-this.y,this.cx(this.parent[best])-this.x);
+    if(pass) {
+      this.investigate=first;
+      first=pass.end;
+    }
+    const look=pass ? first : this.parent[best];
+    this.a = Math.atan2(this.cy(look)-this.y,this.cx(look)-this.x);
+    this.facing = this.headFacing = this.a;
     this.target(this.cx(first),this.cy(first));
     return true;
   }
@@ -173,6 +221,8 @@ class Stalker {
     const dx = x-this.x, dy = y-this.y, d = Math.hypot(dx,dy);
     if (d < .00001) return;
     this.a = Math.atan2(dy,dx);
+    // Plant the feet before a sharp pivot, especially at the end of an aisle.
+    if(this.mode!=='chase' && Math.abs(signedAngle(this.a-this.facing))>1.08)return;
     const pace = this.mode === 'patrol' ? .58 : this.mode === 'search' ? .79 :
       1 + .23*Math.min(1,this.chasing/1.6);
     const step = Math.min(d,dt*this.speed*pace);
@@ -183,12 +233,14 @@ class Stalker {
 
   sense(dt,player,running) {
     const dx = player.x-this.x, dy = player.y-this.y, d = Math.hypot(dx,dy);
-    const facing = dx*Math.cos(this.a)+dy*Math.sin(this.a);
+    const facing = dx*Math.cos(this.headFacing)+dy*Math.sin(this.headFacing);
     this.visible = clearLine(this.grid,this.x,this.y,player.x,player.y);
-    const seen = this.visible && (d < 2.1 || (d < 8 && facing > .31*d) ||
+    const seen = this.visible && (d < 2.1 || (running && d < 5) || (d < 8 && facing > .31*d) ||
       (this.mode === 'chase' && d < 10));
     this.listen -= dt;
     if (seen) {
+      // Stop mid-step. The head whips around first and the shoulders follow.
+      if (this.mode !== 'chase') this.reaction = .27;
       this.mode = 'chase';
       this.memory = 1.65;
       this.target(player.x,player.y);
@@ -205,11 +257,23 @@ class Stalker {
         }
       }
     }
+    if(this.mode!=='patrol')this.investigate=-1;
     this.chasing = this.mode === 'chase' ? this.chasing+dt : 0;
+    const look = Math.atan2(dy,dx);
+    if (this.reaction > 0) {
+      this.reaction = Math.max(0, this.reaction-dt);
+      if (seen) this.a = look;
+      this.headFacing = rotateTowards(this.headFacing,this.a,dt*38);
+      if (this.reaction < .16) this.facing = rotateTowards(this.facing,this.a,dt*23);
+      return;
+    }
     if (Math.hypot(this.gx-this.x,this.gy-this.y) > .055) {
       this.move(dt);
     } else if (this.mode === 'patrol') {
-      this.patrol();
+      if(this.investigate>=0) {
+        this.target(this.cx(this.investigate),this.cy(this.investigate));
+        this.investigate=-1;
+      } else this.patrol();
     } else if (!seen) {
       if (this.mode === 'chase') {
         this.mode = 'search';
@@ -219,6 +283,8 @@ class Stalker {
       this.scan -= dt;
       if (this.scan <= 0) this.patrol();
     }
+    this.facing = rotateTowards(this.facing, this.a, dt*(seen ? 16 : 6.8));
+    this.headFacing = rotateTowards(this.headFacing, seen ? look : this.a, dt*13);
   }
 
   update(dt,player,running = false) {
@@ -227,7 +293,7 @@ class Stalker {
     for (let i=0; i<steps; i++) {
       this.sense(Math.max(0,dt)/steps,player,running);
       this.visible = clearLine(this.grid,this.x,this.y,player.x,player.y);
-      if (this.visible && Math.hypot(player.x-this.x,player.y-this.y) < .74) {
+      if (this.reaction <= 0 && this.visible && Math.hypot(player.x-this.x,player.y-this.y) < .74) {
         this.caught = true;
         return true;
       }

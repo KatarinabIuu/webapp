@@ -137,34 +137,6 @@ function drawEntity(ctx, parts, file, size, reach, t) {
   ctx.restore();
 }
 
-// The last thing the camera sees is the inside edge of both jaws.
-function closeJaws(ctx,w,h,amount) {
-  if(amount<=0) return;
-  for(const flip of [1,-1]) {
-    ctx.save();
-    if(flip<0){ctx.translate(0,h);ctx.scale(1,-1);}
-    const edge=h*(amount*.82-.25);
-    const dx=w/16;
-    for(let i=-1;i<17;i++) {
-      const x=dx*(i+(flip===1?.12:.62)), y=edge+h*.14*(x/w*2-1)**2;
-      const length=h*(.105+.055*(1+Math.sin(i*26+flip*2)));
-      const enamel=ctx.createLinearGradient(x,y-4,x+dx*.65,y+length);
-      enamel.addColorStop(0,'#0f0301');enamel.addColorStop(.34,'#503521');
-      enamel.addColorStop(.7,'#c9ad79');enamel.addColorStop(.9,'#8b7555');enamel.addColorStop(1,'#21120c');
-      ctx.beginPath();ctx.moveTo(x-.58*dx,y-8);
-      ctx.quadraticCurveTo(x-.32*dx,y+length*.8,x+dx*.1,y+length);
-      ctx.quadraticCurveTo(x+.16*dx,y+length*.32,x+dx*.55,y-9);
-      ctx.fillStyle=enamel;ctx.fill();
-    }
-    const gum=ctx.createLinearGradient(0,edge-h*.05,0,edge+h*.155);
-    gum.addColorStop(0,'#020101');gum.addColorStop(.4,'#1e0905');gum.addColorStop(1,'#070301');
-    ctx.fillStyle=gum;
-    ctx.beginPath();ctx.moveTo(0,-h);ctx.lineTo(w,-h);ctx.lineTo(w,edge+h*.151);
-    ctx.quadraticCurveTo(w*.5,edge-h*.126,0,edge+h*.151);ctx.fill();
-    ctx.restore();
-  }
-}
-
 function createEncounterFrame(room,reduced) {
   const file=roomMonsters[room],profile=encounters[file],sprite=preloadedImages[file];
   const canvas=byId('encounter'),ctx=canvas.getContext('2d',{alpha:false});
@@ -202,94 +174,131 @@ function createEncounterFrame(room,reduced) {
     ctx.drawImage(ink.canvas,0,0,w,h);
     ctx.restore();
   }
-  function frame(ms){
-    const hit=425, elapsed=ms-hit, t=reduced?220:elapsed;
-    const jab=age=>age<0||reduced?0:Math.exp(-age/168);
-    const jolt=jab(elapsed)+.7*jab(elapsed-870)+.9*jab(elapsed-1715);
-    const shake=jolt*Math.sin(.055*ms);
-    const dark=ramp(ms,2440,2850);
+  function frame({ms,pulse,count,escape,bite}) {
+    const hit=260, elapsed=ms-hit, t=reduced?220:elapsed;
+    const jab=age=>age<0||reduced?0:Math.exp(-age/140);
+    const jolt=Math.max(jab(elapsed),.79*jab(elapsed-1340),.85*jab(elapsed-2570),.5*pulse);
+    const shake=reduced?0:jolt*Math.sin(.055*ms);
     const attack=reduced?1:ramp(ms,0,hit);
-    const zoom=1+attack*.15+jolt*.07;
+    const zoom=1+(attack*.15+jolt*.06)*(1-escape);
     ctx.save();
     ctx.translate(w/2+shake*span*.025,h/2+jolt*span*.022);
     ctx.rotate(shake*.045);ctx.scale(zoom,zoom);
     ctx.drawImage(photo.canvas,-w/2,-h/2,w,h);
     ctx.restore();
-    wash('#080500',reduced?.65:.12+.66*attack);
+    wash('#080500',(reduced?.65:.12+.62*attack)*(1-escape));
     ctx.save();
-    if(reduced)ctx.globalAlpha=ramp(ms,0,500);
+    if(reduced)ctx.globalAlpha=ramp(ms,0,360)*(1-escape);
     if(t<0) {
       const d=.738-.424*attack;
       const size=w/Math.min(1.94,Math.max(1.09,1.61*Math.sqrt(w/h)))/d;
-      // As the camera is grabbed it pitches towards the creature's head.
-      const head=profile.kind==='basement'?.659:profile.kind==='restaurant'?.58:.83;
+      const head=profile.kind==='basement'?.55:profile.kind==='restaurant'?.58:.83;
       ctx.translate(w*.5,h*.5+size*(.5+(head-.5)*attack));
       ctx.scale(size,size);
       drawWalker(ctx,profile,enemy,clock+ms/1000,d,.88,0,attack);
     } else if(sprite.naturalWidth) {
-      // Keep the original recoil and grabbing poses, then pull free once
-      // before a second bite. The same physical corridor stays behind it.
+      // Pull in, wrench the camera sideways, pull back for a second strike.
+      // Resisting knocks the creature off centre and loosens its hold.
       const end=profile.poses.at(-1)[0];
-      const poseTime=t<1000?Math.min(end,t*.98):end*(.98-.51*ramp(t,1000,1470)+.53*ramp(t,1470,1770));
-      const [,scale,dx,dy,roll,reach]=samplePose(profile.poses,poseTime);
-      const twist=reduced?0:Math.sin(t*.009)*.038;
-      const size=span*scale*(1+.22*ramp(t,1700,2240));
+      const tug=samplePose([[0,0],[870,.93],[1150,.33],[1340,.98],
+        [1870,.42],[2290,.55],[2570,.91],[3100,.48],[3800,.8]],t)[1];
+      const [,scale,dx,dy,roll,reach]=samplePose(profile.poses,reduced?t:end*tug);
+      const shove=(count%2?1:-1)*pulse, free=reduced?0:escape, swallow=reduced?0:bite;
+      const twist=reduced?0:Math.sin(t*.009)*.043+shove*.052+free*.23;
+      const size=span*scale*(1+.16*ramp(t,1500,3600)+swallow*1.75-.135*pulse)*(1-free*.76);
+      const grip=clamp01(reach+swallow-pulse*.39-free);
+      const mouth=profile.kind==='library'?.17:profile.kind==='exit'?.1:0;
+      if(!reduced)ctx.globalAlpha=1-ramp(escape,.42,1);
       showPortrait(ink=>{
-        ink.translate(w*.5+span*(dx+twist+shake*.024),h*.475+span*(dy+jolt*.018));
-        ink.rotate(roll*Math.PI/180+twist*1.45+shake*.05);
+        ink.translate(w*.5+span*(dx+twist+shake*.024),h*.455+span*(dy+jolt*.018+free*.38));
+        ink.rotate(roll*Math.PI/180+twist*1.45+shake*.05+shove*.065);
         if(profile.kind==='basement'){
-          ink.scale(size*1.34,size*1.34);ink.translate(0,.798);
-          drawBasementCrawl(ink,sprite,stepNumber(profile.kind,enemy.travel)/2+.32+t*.00118,reach);
+          ink.scale(size*1.34,size*1.34);ink.translate(0,.79);
+          drawBasementCrawl(ink,sprite,stepNumber(profile.kind,enemy.travel)/2+.32+t*.00118,grip);
         }else{
-          ink.translate(-size*profile.focus[0],-size*profile.focus[1]);
-          drawEntity(ink,prepareEntity(file),file,size,reach,t);
+          ink.translate(-size*profile.focus[0],-size*(profile.focus[1]+mouth*swallow));
+          drawEntity(ink,prepareEntity(file),file,size,grip,t);
         }
       });
     }
     ctx.restore();
-    wash(vignette,.92);
+    wash(vignette,.91*(1-escape));
     if(!reduced) {
-      if(ms>2010)showPortrait(ink=>closeJaws(ink,w,h,ramp(ms,2010,2760)));
-      if(jolt>.08)for(let i=0;i<6;i++){
+      if(jolt>.47)for(let i=0;i<4;i++){
         const row=Math.floor(h*(.47+.41*Math.sin(i*61+Math.floor(ms/42))));
-        const band=Math.ceil(h*(i===0?.042:.009));
-        ctx.drawImage(canvas,0,row,w,band,Math.sin(ms*.02+i*4)*jolt*w*.049,row,w,band);
+        const band=Math.ceil(h*(i===0?.027:.009));
+        ctx.drawImage(canvas,0,row,w,band,Math.sin(ms*.02+i*4)*jolt*w*.039,row,w,band);
       }
       ctx.globalAlpha=.065+.075*jolt;
       ctx.drawImage(noise,-ms%60,-ms%40,w+60,h+40);ctx.globalAlpha=1;
     }
-    wash('#030202',dark);
   }
   return {frame,resize};
 }
 
 function playEncounter(room,onEnd) {
-  const layer=byId('jumpscare-layer'),reduced=reducedMotion.matches;
+  const layer=byId('jumpscare-layer'),button=byId('resist'),reduced=reducedMotion.matches;
   const profile=encounters[roomMonsters[room]];
+  const needed=[7,11,15,19][gameState.captures-1]??Infinity;
+  const openAt=500, duration=Number.isFinite(needed)?3500:1840, deadline=openAt+duration;
+  const camera=createEncounterFrame(room,reduced), struggle=createStruggle();
   layer.classList.remove('hidden');
-  const {frame,resize}=createEncounterFrame(room,reduced);
-  window.addEventListener('resize',resize);
-  frame(0);
-  const start=performance.now();
+  const listeners=new AbortController(), signal=listeners.signal;
+  window.addEventListener('resize',()=>{camera.resize();struggle.resize();},{signal});
   audio.duckAmbience();
   audio.playFootstep(profile.kind,0,1);
   audio.playEntityJumpscare(room);
   if(!reduced && !document.hidden)navigator.vibrate?.([75,46,140]);
-  let raf,last=0;
-  const animate=now=>{
-    const ms=now-start;
-    if(ms-last>=(reduced?40:1000/65)) {
-      if(last<2135&&ms>=2135&&!document.hidden)audio.playFootstep(profile.kind,.05,1);
-      frame(ms);last=ms;
+
+  let start=performance.now(), paused, last=-50, count=0, tapAt=-1000, winAt=Infinity;
+  // Background tabs do not run the resistance clock.
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden) paused=performance.now();
+    else if(paused!=null) {start+=performance.now()-paused;paused=null;}
+  },{signal});
+  function tap() {
+    const ms=performance.now()-start;
+    if(document.hidden||ms<openAt||ms>=deadline||winAt!==Infinity||needed===Infinity)return;
+    tapAt=ms;
+    if(++count===needed)winAt=ms;
+  }
+  window.addEventListener('keydown',e=>{
+    if(e.target===button && e.key==='Enter' && e.repeat)e.preventDefault();
+    if(e.code!=='Space')return;
+    e.preventDefault();
+    if(!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey)tap();
+  },{signal});
+  button.addEventListener('click',tap,{signal});
+
+  function animate(){
+    const ms=performance.now()-start;
+    if(!document.hidden && ms-last>=(reduced?40:1000/65)) {
+      const won=winAt!==Infinity, ending=ms-(won?winAt:deadline);
+      const status=won?'escaped':ending>=0?'lost':ms<openAt?'grab':'resist';
+      const remaining=clamp01((deadline-ms)/duration);
+      const escape=won?ramp(ending,0,620):0;
+      const bite=won?0:ramp(ending,0,510);
+      const pulse=reduced?0:1-ramp(ms-tapAt,0,175);
+      const blood=(.15*ramp(ms,130,openAt)+.65*(1-remaining**1.4)+.20*bite)*(1-escape);
+      if(last<1600&&ms>=1600&&!won)audio.playFootstep(profile.kind,.12,.74);
+      if(last<2860&&ms>=2860&&!won&&ms<deadline)audio.playFootstep(profile.kind,-.17,.88);
+      if(last<Math.min(winAt,deadline)&&ending>=0)audio.playFootstep(profile.kind,0,won?.7:1);
+      camera.frame({ms,pulse,count,escape,bite});
+      struggle.draw({ms,blood,count,needed,remaining,status,pulse,reduced});
+      if(status==='lost')layer.style.setProperty('--blackout',ramp(ending,510,915));
+      last=ms;
+      if(ending>=(won?665:1110)) {
+        listeners.abort();
+        struggle.dispose();
+        audio.stopJumpscare();
+        audio.duckAmbience(false);
+        layer.classList.add('hidden');
+        layer.style.removeProperty('--blackout');
+        onEnd(won);
+        return;
+      }
     }
-    raf=requestAnimationFrame(animate);
-  };
-  raf=requestAnimationFrame(animate);
-  setTimeout(()=>{
-    cancelAnimationFrame(raf);
-    window.removeEventListener('resize',resize);
-    audio.stopJumpscare();
-    layer.classList.add('hidden');
-    onEnd();
-  },3270);
+    requestAnimationFrame(animate);
+  }
+  animate();
 }

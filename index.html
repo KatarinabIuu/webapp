@@ -17,6 +17,9 @@
   <script defer src="./puzzles.js"></script>
   <script defer src="./basement.js"></script>
   <script defer src="./pursuit.js"></script>
+  <link rel="stylesheet" href="./struggle.css">
+  <script defer src="./struggle.js"></script>
+  <script defer src="./directions.js"></script>
   <script defer src="./encounters.js"></script>
   <script defer src="./levels.js"></script>
   <script defer src="./game.js"></script>
@@ -100,10 +103,12 @@
     <canvas id="grain" width="536" height="320" aria-hidden="true"></canvas>
     <div class="scanlines" aria-hidden="true"></div>
 
-    <div id="jumpscare-layer" class="hidden" aria-hidden="true">
+    <div id="jumpscare-layer" class="hidden">
       <div id="jumpscare-tint" class="hidden"></div>
       <img id="jumpscare-img" src="./skibidi_ntt.png" alt="">
       <canvas id="encounter"></canvas>
+      <canvas id="bleed" hidden aria-hidden="true"></canvas>
+      <button id="resist" type="button" hidden></button>
     </div>
     <dialog id="puzzle-modal" aria-label="퍼즐"><div id="puzzle-card"></div></dialog>
     <dialog id="atlas" aria-labelledby="map-name">
@@ -120,7 +125,8 @@
         <li>가까운 사물을 클릭하거나 정면에 두고 E 키로 조사하세요. M 키를 누르면 지도가 열립니다.</li>
         <li>터치 화면에서는 왼쪽 조이스틱으로 이동하고, 오른쪽을 쓸어 시선을 돌리세요.</li>
       </ul>
-      <p>전원을 켜거나 물건을 조사하면 무언가 깨어납니다. 발소리를 들었다면 뛰어서 거리를 벌리고, 모퉁이를 돈 뒤 조용히 걸으세요. 다섯 번 잡히면 게임이 끝납니다.</p>
+      <p>전원을 켜거나 물건을 조사하면 무언가 깨어납니다. 발소리를 들었다면 뛰어서 거리를 벌리고, 모퉁이를 돈 뒤 조용히 걸으세요.</p>
+      <p>잡히면 3.5초 안에 스페이스바나 화면의 저항 버튼을 연타하세요. 잡힐수록 저항하기 어려워지고 다섯 번째부터는 벗어날 수 없습니다. 실패하면 목숨을 하나 잃습니다. 목숨은 세 개입니다.</p>
       <form method="dialog"><button class="primary">닫기</button></form>
     </dialog>
   </div>

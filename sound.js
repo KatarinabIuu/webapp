@@ -206,12 +206,11 @@ class SoundEngine {
   }
 
   // Drop the electrical hum just before the attack and let it recover in the dark.
-  duckAmbience() {
+  duckAmbience(duck=true) {
     if (!this.bgmGain) return;
     const gain = this.bgmGain.gain, t = this.ctx.currentTime;
     gain.cancelScheduledValues(t);
-    gain.setTargetAtTime(.008, t, .045);
-    gain.setTargetAtTime(.039, t + 3.04, .18);
+    gain.setTargetAtTime(duck ? .008 : .039, t, duck ? .045 : .18);
   }
 
   stopBGM() {

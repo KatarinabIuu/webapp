@@ -201,8 +201,9 @@ class CorridorView {
       const scale=lightingScale;
       const light=this.lightMap[(enemy.y*scale|0)*this.level.w*scale+(enemy.x*scale|0)];
       const distance=Math.hypot(dx,dy);
-      const turn=(dx*Math.sin(enemy.a)-dy*Math.cos(enemy.a))/distance;
-      drawWalker(ctx,profile,enemy,clock,distance,Math.min(1,light),turn);
+      const bearing=Math.atan2(-dy,-dx);
+      drawWalker(ctx,profile,enemy,clock,distance,Math.min(1,light),
+        signedAngle(bearing-enemy.facing),0,signedAngle(bearing-enemy.headFacing));
     }
     ctx.restore();
   }

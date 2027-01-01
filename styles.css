@@ -220,6 +220,10 @@ footer { padding-right: calc(var(--inset) + 98px); bottom: 0; padding-bottom: ca
 #toast-notify.visible { opacity: 1 }
 
 #jumpscare-layer { z-index: 10; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #000 }
+#jumpscare-layer::after {
+  position: absolute; inset: 0; content: ""; background: #030202;
+  z-index: 5; opacity: var(--blackout,0); pointer-events: none;
+}
 #encounter { width: 100%; height: 100% }
 #jumpscare-img, #jumpscare-tint { display: none }
 #jumpscare-img.js-img-skibidi { display: block; filter: contrast(1.25) brightness(1.1) drop-shadow(0 0 35px #000f) }
