@@ -7,13 +7,6 @@ const stepLayers = {
   exit:       [['walking',  .682, .72, .225, .95], ['nttWalking',  .114, 1.86, .235, .53]]
 };
 
-// Seek past the quiet lead-in before a trap is clicked. Values are in seconds.
-const screamStart = { b_scream: .080, library_scream: .072, restaurant_scream: .155, exit_scream: .115 };
-
-// Leave headroom for the strike. Two nearly in-phase hum tones can otherwise
-// engage the compressor before the creature even appears.
-const humLevel = .033;
-
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -23,10 +16,9 @@ class SoundEngine {
     this.bgmNodes = [];
     this.effects = new Set();
     this.screams = {};
-    this.sampleBuffers = {};
+    this.stepBuffers = {};
     this.stepSources = new Set();
     this.activeJumpscareAudio = null;
-    this.screamSource = null;
     this.activeSadAudio = null;
     this.sadTimer = null;
     this.randomScreamInterval = null;
@@ -69,13 +61,16 @@ class SoundEngine {
     this.masterGain.connect(compressor);
 
     this.bgmGain = this.ctx.createGain();
-    this.bgmGain.gain.setValueAtTime(humLevel, this.ctx.currentTime);
+    this.bgmGain.gain.setValueAtTime(0.18, this.ctx.currentTime);
     this.bgmGain.connect(this.masterGain);
   }
 
   startBGM() {
+    for (const key of ['b_scream', 'library_scream', 'restaurant_scream', 'exit_scream']) {
+      this.screams[key] ??= new Audio(this.sfxPaths[key]);
+    }
     this.init();
-    this.primeSamples();
+    this.primeFootsteps();
     if (!this.ctx || this.bgmNodes.length > 0) return;
     if (this.ctx.state === 'suspended') this.ctx.resume();
 
@@ -109,32 +104,24 @@ class SoundEngine {
     this.startRandomAmbientScreams();
   }
 
-  primeSamples() {
+  primeFootsteps() {
     // Opening index.html directly blocks fetch for local files. Use media elements there.
-    if (this.samplesPrimed) return;
-    this.samplesPrimed = true;
-    this.localAudio = !this.ctx || location.protocol === 'file:';
+    if (this.stepsPrimed) return;
+    this.stepsPrimed = true;
+    this.localSteps = !this.ctx || location.protocol === 'file:';
     const names = new Set(Object.values(stepLayers).flat().map(([key]) => key));
-    for (const key of Object.keys(screamStart)) names.add(key);
     for (const key of names) {
       const path = this.sfxPaths[key];
-      if (this.localAudio) {
-        if (key in screamStart) {
-          const media = new Audio(path);
-          media.preload = 'auto';
-          media.currentTime = screamStart[key];
-          this.screams[key] = media;
-          continue;
-        }
+      if (this.localSteps) {
         // Keep two decoded players per surface so adjacent strikes can overlap.
-        this.sampleBuffers[key] = [new Audio(path), new Audio(path)];
+        this.stepBuffers[key] = [new Audio(path), new Audio(path)];
         continue;
       }
       fetch(path).then(response => {
         if (!response.ok) throw new Error(response.statusText);
         return response.arrayBuffer();
       }).then(data => this.ctx.decodeAudioData(data))
-        .then(buffer => { this.sampleBuffers[key] = buffer; })
+        .then(buffer => { this.stepBuffers[key] = buffer; })
         .catch(() => {}); // A missing layer should not delay any other cue.
     }
   }
@@ -142,10 +129,10 @@ class SoundEngine {
   playFootstep(kind, pan = 0, intensity = 1) {
     if (this.muted || document.hidden || !(intensity > 0)) return;
     for (const [key, offset, rate, length, level] of stepLayers[kind] || []) {
-      const sample = this.sampleBuffers[key];
+      const sample = this.stepBuffers[key];
       if (!sample) continue;
       const volume = level * Math.min(1, intensity);
-      if (this.localAudio) {
+      if (this.localSteps) {
         const media = sample.find(track => !this.effects.has(track));
         if (!media || media.error) continue;
         clearTimeout(media.stepEnd);
@@ -212,13 +199,13 @@ class SoundEngine {
     this.stepSources.clear();
   }
 
-  // Drop the electrical hum on contact and recover under the return to the room.
-  duckAmbience(duration) {
+  // Drop the electrical hum just before the attack and let it recover in the dark.
+  duckAmbience() {
     if (!this.bgmGain) return;
     const gain = this.bgmGain.gain, t = this.ctx.currentTime;
     gain.cancelScheduledValues(t);
-    gain.setTargetAtTime(.002, t, .018);
-    gain.setTargetAtTime(humLevel, t + duration/1000 - .26, .115);
+    gain.setTargetAtTime(.008, t, .045);
+    gain.setTargetAtTime(.18, t + 2.48, .18);
   }
 
   stopBGM() {
@@ -304,7 +291,7 @@ class SoundEngine {
     } catch (e) {}
   }
 
-  playEntityJumpscare(roomName, duration) {
+  playEntityJumpscare(roomName) {
     if (this.muted) return;
     this.stopJumpscare();
 
@@ -319,46 +306,18 @@ class SoundEngine {
 
     const path = this.sfxPaths[soundKey];
     if (!path) return;
-    this.screamOffset = screamStart[soundKey];
-    this.screamLevel = soundKey === 'restaurant_scream' ? .65 : .78;
-    const buffer = this.sampleBuffers[soundKey];
-    if (buffer) {
-      // Decoded samples start at the transient even on servers without range requests.
-      const ctx = this.ctx, t = ctx.currentTime, end = t + duration/1000;
-      const source = ctx.createBufferSource(), gain = ctx.createGain();
-      source.buffer = buffer;
-      gain.gain.setValueAtTime(0,t);
-      gain.gain.linearRampToValueAtTime(this.screamLevel,t+.003);
-      gain.gain.setValueAtTime(this.screamLevel,end-.13);
-      gain.gain.linearRampToValueAtTime(0,end);
-      source.connect(gain).connect(this.masterGain);
-      source.start(t,this.screamOffset,duration/1000);
-      this.screamSource = source;
-      return;
-    }
     try {
       const audioEl = this.screams[soundKey] || new Audio(path);
       this.activeJumpscareAudio = audioEl;
-      if (!this.screams[soundKey]) audioEl.currentTime = this.screamOffset;
-      this.play(audioEl, this.screamLevel);
+      this.play(audioEl, .78);
     } catch (e) {}
   }
 
-  fadeJumpscare(remaining) {
-    if (this.activeJumpscareAudio && remaining < 130) {
-      this.activeJumpscareAudio.volume = this.screamLevel * Math.max(0,remaining/130);
-    }
-  }
-
   stopJumpscare() {
-    if (this.screamSource) {
-      this.screamSource.stop();
-      this.screamSource = null;
-    }
     if (this.activeJumpscareAudio) {
       try {
         this.activeJumpscareAudio.pause();
-        this.activeJumpscareAudio.currentTime = this.screamOffset;
+        this.activeJumpscareAudio.currentTime = 0;
       } catch (e) {}
       this.effects.delete(this.activeJumpscareAudio);
       this.activeJumpscareAudio = null;

@@ -1,30 +1,30 @@
-// First frame is either contact or the last ~100 ms of a leap.
+// Footfall times in milliseconds drive the approach, sound and camera together.
 // Impact keys: ms from hit, size, lateral motion, vertical motion, roll, hand reach.
 const encounters = {
   './B_ntt.png': {
-    kind: 'basement', rush: 100, strike: 266,
-    poses: [[0,2.48,.026,.06,-12,1], [66,2.61,-.04,0,3,.85], [207,1.54,.075,.094,11,.14],
-      [266,2.68,-.054,-.04,-8,1], [419,2.35,.02,.03,2,.59], [643,3.4,.012,.055,-4,1]]
+    focus: [.5,.32], scream: 1280, hit: 1630,
+    kind: 'basement', steps: [210, 505, 760, 972, 1152, 1307, 1450],
+    poses: [[0,2.36,0,.03,-7,.86], [110,2.03,-.032,.04,1,.37], [410,2.24,.035,-.01,7,.72], [645,2.75,0,.02,-3,1], [840,3.6,0,0,-1,1]]
   },
   './library_ntt.png': {
-    kind: 'library', rush: 116, strike: 355, focus: [.438,.205], color: 'saturate(.46) contrast(1.42) brightness(.94)',
-    poses: [[0,2.67,-.055,-.02,-18,1], [64,2.47,-.11,.045,-12,.87], [184,1.96,-.072,.04,-14,.19],
-      [301,1.98,-.08,.035,-15,.24], [355,2.58,.06,.035,17,.99], [520,2.46,.025,.02,12,.44], [717,3.12,-.012,.05,-6,1]],
+    focus: [.438,.205], scream: 1010, hit: 1490, color: 'saturate(.46) contrast(1.42) brightness(.94)',
+    kind: 'library', steps: [345, 620, 854, 1042, 1204, 1338],
+    poses: [[0,2.46,-.08,0,-17,1], [170,1.87,-.105,.018,-12,.82], [385,1.96,-.05,.04,-12,.19], [485,2.48,.06,.035,16,.15], [720,2.56,.04,.02,11,.28], [960,3.1,-.012,.05,-6,1]],
     limbs: [[342,139,1,'M352 100 L347 81 356 18 453 43 456 256 308 201 298 181 C282 186 269 185 253 194 Q257 182 267 178 Q271 168 294 165 Q307 155 323 139 Q339 134 352 100Z']]
   },
   './restaurant_ntt.png': {
-    kind: 'restaurant', rush: 125, strike: 230, focus: [.497,.433], color: 'saturate(.57) sepia(.25) contrast(1.4) brightness(.94)',
-    poses: [[0,2.14,.04,.055,8,1], [85,1.88,-.02,-.04,2,.76], [174,1.45,-.06,.075,-7,.21],
-      [230,2.1,.036,.01,4,1], [421,1.84,-.015,.01,1,.8], [585,3.09,0,.02,0,1]],
+    focus: [.497,.433], scream: 1145, hit: 1690, color: 'saturate(.57) sepia(.25) contrast(1.4) brightness(.94)',
+    kind: 'restaurant', steps: [315, 548, 772, 955, 1108, 1244, 1360],
+    poses: [[0,2.03,0,-.02,5,1], [155,1.43,-.02,.015,-3,.53], [410,1.65,.015,.025,-5,.79], [540,2.23,.015,.01,1,1], [780,3.11,0,.02,0,1]],
     limbs: [
       [76,255,-1,'M0 90 L132 91 137 202 Q175 206 174 222 Q173 237 153 247 L156 234 Q128 232 112 245 L96 255 Q103 291 83 316 L0 301Z'],
       [402,255, 1,'M480 87 L338 95 337 201 Q297 202 296 217 Q292 234 318 245 L313 231 Q345 230 379 253 L383 314 480 306Z']
     ]
   },
   './EXIT_ntt.png': {
-    kind: 'exit', rush: 108, strike: 315, focus: [.423,.26], color: 'saturate(.42) sepia(.28) contrast(1.47) brightness(.86)',
-    poses: [[0,2.46,-.115,.018,-12,1], [107,1.96,-.16,-.01,-7,.81], [257,1.84,-.115,-.026,2,.21],
-      [315,2.77,.005,.04,10,1], [485,2.35,-.036,.026,7,.53], [663,3.19,-.10,.015,-4,1]],
+    focus: [.423,.26], scream: 1460, hit: 1840, color: 'saturate(.42) sepia(.28) contrast(1.47) brightness(.86)',
+    kind: 'exit', steps: [170, 535, 853, 1118, 1339, 1513, 1660],
+    poses: [[0,2.18,-.135,.03,-10,1], [135,1.78,-.12,-.015,-6,.67], [320,2.05,-.055,-.02,2,.21], [466,2.59,0,.04,9,.17], [660,3.15,-.10,.015,-4,1]],
     limbs: [[337,195,1,'M302 93 L285 5 480 0 480 300 302 266 254 263 C232 281 218 298 192 283 Q162 249 224 226 Q284 212 294 162Z']]
   }
 };
@@ -138,26 +138,15 @@ function drawEntity(ctx, parts, file, size, reach, t) {
   ctx.restore();
 }
 
-// Change the point of entry on repeat visits without changing any trap odds.
-const lastAttack = new Map();
-function chooseAttack(profile, origin, reduced) {
-  const previous = lastAttack.get(profile.kind);
-  const rush = previous ? !previous.hit : ['library','restaurant'].includes(profile.kind);
-  const side = previous ? -previous.side : (origin === 'res-trash' ? -1 : 1);
-  const attack = {hit: rush && !reduced ? profile.rush : 0, side};
-  if (!reduced) lastAttack.set(profile.kind, attack);
-  return attack;
-}
-
-function createEncounterFrame(room, attack, reduced) {
+function createEncounterFrame(room, origin, reduced) {
   const canvas = byId('encounter');
   const ctx = canvas.getContext('2d', {alpha: false});
   const file = roomMonsters[room];
   const profile = encounters[file];
   const sprite = preloadedImages[file], photo = preloadedImages[roomBackgrounds[room]];
-  const {hit,side} = attack;
-  const cut = profile.poses.at(-1)[0];
-  const duration = hit + cut + 380;
+  const route = entrances[origin] || entrances[room];
+  const [sx,sy,initial] = route;
+  const [fx,fy] = profile.focus;
   let parts, width, height, view, vignette;
   function resize() {
     const frame = canvas.getBoundingClientRect(), rect = stage.getBoundingClientRect();
@@ -188,56 +177,70 @@ function createEncounterFrame(room, attack, reduced) {
   }
 
   function frame(ms) {
-    const elapsed = ms-hit;
-    const poseTime = reduced ? 180 : elapsed;
-    const span = Math.min(width*1.16,height);
-    const visibility = (reduced ? ramp(ms,0,315) : 1)*(1-ramp(elapsed,cut,cut+36));
-    // Two impulses: initial contact, then a lateral bite or hand across the lens.
-    const shock = age => age < 0 || reduced ? 0 : Math.exp(-age/110);
-    const bite = elapsed-profile.strike;
-    const recoil = shock(elapsed) + .72*shock(bite);
-    const kick = Math.sin(elapsed*.073)*shock(elapsed) - .85*Math.sin(bite*.061)*shock(bite);
+    const t = reduced ? profile.hit+180 : ms;
+    const elapsed = t-profile.hit;
+    const span = Math.min(width,height);
+    const visible = ramp(ms,80,reduced ? 770 : 220)*(1-ramp(ms,2310,2500));
+    const recoil = reduced || elapsed < 0 ? 0 : Math.exp(-elapsed/168);
+    const kick = Math.sin(elapsed*.057)*recoil;
+    const near = ramp(elapsed,-310,0);
+    const progress = ramp(t,0,profile.hit);
+    const drop = 1-ramp(ms,2440,3000);
+    const x = view.x + sx*view.w;
+    const y = view.y + (sy-initial*(1-fy))*view.h;
+    const step = stepAt(profile,t);
+    const jolt = reduced ? 0 : step.thump * progress * (profile.kind === 'exit' ? .018 : .009);
+    const push = reduced ? 1 : 1+.05*progress+.07*recoil;
+    const drift = reduced ? 0 : Math.sin(ms*.0053)*.003;
     ctx.fillStyle = '#060604';
     ctx.fillRect(0,0,width,height);
     ctx.save();
-    ctx.translate(width*.5+span*kick*.045,height*.5+span*recoil*.03);
-    ctx.rotate(kick*.049);
-    ctx.scale(1+.11*recoil,1+.11*recoil);
-    if (photo.naturalWidth) ctx.drawImage(photo,view.x-width*.5,view.y-height*.5,view.w,view.h);
+    ctx.translate(x+width*(drift+kick*.021), y+height*(recoil*.024+jolt));
+    ctx.rotate((kick*.034+drift+jolt*.32)*1.3);
+    ctx.scale(push,push);
+    ctx.translate(-x,-y);
+    if (photo.naturalWidth) ctx.drawImage(photo,view.x,view.y,view.w,view.h);
     ctx.restore();
 
-    // No dimming, noise or sound cue before the creature appears.
-    wash('#060803',(.52+.24*ramp(elapsed,-110,0))*visibility);
-    if (sprite.naturalWidth && visibility > 0) {
+    // The room is visible throughout the pursuit. Only darken during the last leap.
+    const lamp = reduced ? 0 : .44*ramp(ms,0,100)*(1-ramp(ms,100,255));
+    wash('#060803',lamp+(.04+.73*near)*drop);
+    if (sprite.naturalWidth && visible > 0) {
       ctx.save();
-      ctx.globalAlpha = visibility;
-      ctx.translate(width*.5+span*kick*.021,height*.475+span*recoil*.018);
-      ctx.scale(side,1);
+      ctx.globalAlpha = visible;
       if (elapsed < 0) {
-        drawPursuit(ctx,sprite,profile,ms/hit,span);
+        const lock = 1-near;
+        ctx.translate(x+width*drift*lock, y+height*jolt*lock);
+        ctx.rotate((drift+jolt*.32)*1.3*lock);
+        const zoom = 1+(push-1)*lock;
+        ctx.scale(zoom,zoom);
+        ctx.translate(-x,-y);
+        drawPursuit(ctx,view,route,room,origin,sprite,profile,t,step,span);
       } else {
-        const [,scale,dx,dy,roll,reach] = samplePose(profile.poses,poseTime);
+        const [,scale,dx,dy,roll,reach] = samplePose(profile.poses,elapsed);
         const size = span*scale;
-        ctx.translate(span*dx,span*dy);
+        ctx.translate(width*.5+span*(dx+kick*.014),height*.475+span*(dy+recoil*.018));
         ctx.rotate((roll+kick*2)*Math.PI/180);
         if (profile.kind === 'basement') {
           ctx.scale(size,size);
           ctx.translate(0,.68);
-          drawBasementCrawl(ctx,sprite,.84+poseTime*.00165,reach);
+          drawBasementCrawl(ctx,sprite,step.phase,reach);
         } else {
           if (!parts) parts = prepareEntity(file);
-          const [fx,fy] = profile.focus;
           ctx.translate(-size*fx,-size*fy);
-          drawEntity(ctx,parts,file,size,reach,poseTime);
+          drawEntity(ctx,parts,file,size,reach,t);
         }
       }
       ctx.restore();
-      wash('#020503',visibility*.075);
+      wash('#020503',visible*(.1+.22*(1-progress)));
     }
-    wash(vignette,visibility*.92);
-    if (!reduced && visibility > 0) {
-      // Tear just a few scan lines on contact. Keep the face legible.
-      const damage = Math.max(recoil,.72*ramp(elapsed,cut-75,cut));
+    if (ms < 2550) {
+      wash(vignette, .67+.33*near);
+      wash('#858749',.05*visible);
+    }
+    if (!reduced) {
+      // A short horizontal loss of tracking, sampled from this frame on impact.
+      const damage = Math.max(recoil, .52*ramp(elapsed,-88,0)*(1-ramp(elapsed,0,60)), ramp(ms,2240,2410)*(1-ramp(ms,2410,2690)));
       if (damage > .04) {
         const tick = Math.floor(ms/42);
         for (let i=0; i<7; i++) {
@@ -253,48 +256,45 @@ function createEncounterFrame(room, attack, reduced) {
       ctx.fillStyle = '#0002';
       for (let row=0; row<height; row+=3) ctx.fillRect(0,row,width,1);
     }
-    wash('#030302',ramp(elapsed,cut-36,cut+30)*(1-ramp(elapsed,cut+144,cut+380)));
+    wash('#030302',ramp(ms,2220,2460)*(1-ramp(ms,2580,3000)));
   }
-  return {frame,resize,duration};
+  return {frame, resize};
 }
 
 function playEncounter(room, origin, onEnd) {
   const layer = byId('jumpscare-layer');
   const profile = encounters[roomMonsters[room]];
   const reduced = reducedMotion.matches;
-  const attack = chooseAttack(profile,origin,reduced);
   layer.classList.remove('hidden');
-  const {frame,resize,duration} = createEncounterFrame(room,attack,reduced);
+  audio.duckAmbience();
+  const {frame,resize} = createEncounterFrame(room,origin,reduced);
   window.addEventListener('resize',resize);
-
-  // Paint in the click handler. Even a cold first draw cannot run down the
-  // impact clock or let an audio cue play while the old room is on screen.
-  frame(0);
   const start = performance.now();
-  audio.duckAmbience(duration);
-  audio.playEntityJumpscare(room,duration);
-  audio.playFootstep(profile.kind,-.23*attack.side,.83);
-  if (!reduced && !document.hidden) navigator.vibrate?.([56,42,79]);
-  const strike = attack.hit+profile.strike;
-  let raf, last = 0;
+  let raf, last = -Infinity;
+  const contacts = stepSounds(profile).map(([at,kind,pan,level]) => setTimeout(() => {
+    if (!document.hidden && performance.now()-start-at < 140) audio.playFootstep(kind,pan,level);
+  },at));
+  const scream = setTimeout(() => audio.playEntityJumpscare(room),profile.scream);
+  const impact = setTimeout(() => {
+    if (!reduced && !document.hidden) navigator.vibrate?.([75,46,140]);
+  },profile.hit);
   const animate = now => {
-    const ms = now-start;
+    const ms = Math.max(0,now-start);
     if (ms-last >= (reduced ? 40 : 1000/65)) {
-      if (last < strike && ms >= strike && ms-strike < 90 && !document.hidden) {
-        audio.playFootstep(profile.kind,.26*attack.side,.72);
-      }
       frame(ms);
-      audio.fadeJumpscare(duration-ms);
       last = ms;
     }
     raf = requestAnimationFrame(animate);
   };
-  raf = requestAnimationFrame(animate);
+  animate(start);
   setTimeout(() => {
+    contacts.forEach(clearTimeout);
+    clearTimeout(scream);
+    clearTimeout(impact);
     cancelAnimationFrame(raf);
     window.removeEventListener('resize',resize);
     audio.stopJumpscare();
     layer.classList.add('hidden');
     onEnd();
-  },duration);
+  },3000);
 }
