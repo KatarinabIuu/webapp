@@ -35,10 +35,13 @@ function rotateTowards(from,to,amount) {
   return signedAngle(from+Math.max(-amount, Math.min(amount,diff)));
 }
 
+const breathLimit=2.8;
+
 class Stalker {
-  constructor(grid, speed = 1.6) {
+  constructor(grid, speed = 1.6, random = () => Math.random()) {
     this.grid = grid;
     this.speed = speed;
+    this.random = random;
     const w = this.width = grid[0].length, n = w*grid.length;
     this.links = Array.from({length:n}, (_,i) => {
       const x = i%w, y = Math.floor(i/w);
@@ -113,7 +116,7 @@ class Stalker {
           if(range>7.5 || !clearLine(this.grid,ex,ey,player.x,player.y))continue;
           exposed++;
           if(n<2||exposed<2)continue;
-          const score=Math.random()*3+Number(hidden)*3+exposed*.45-range;
+          const score=this.random()*3+Number(hidden)*3+exposed*.45-range;
           if(score>high){high=score;best={start,end};}
         }
       }
@@ -133,14 +136,14 @@ class Stalker {
       const hidden = !clearLine(this.grid,x,y,player.x,player.y);
       const rank = (d >= 4 ? 2 : 0) + Number(hidden);
       const ahead = Math.cos(Math.atan2(y-player.y,x-player.x)-player.a);
-      const weight = Math.random()*5 - Math.abs(this.distance[i]-8) - (hidden ? 0 : 3*ahead);
+      const weight = this.random()*5 - Math.abs(this.distance[i]-8) - (hidden ? 0 : 3*ahead);
       if (rank < tier || (rank === tier && weight <= score)) continue;
       best = i;
       tier = rank;
       score = weight;
     }
     if (best < 0) return false;
-    const pass = Math.random()<.74 && this.crossing(player,count);
+    const pass = this.random()<.74 && this.crossing(player,count);
     if(pass)best=pass.start;
     this.active = true;
     this.mode = 'patrol';
@@ -187,7 +190,7 @@ class Stalker {
       const i = this.queue[j];
       if (this.distance[i] < 4 || this.distance[i] > 11) continue;
       candidates++;
-      if (Math.random() < 1/candidates) next = i;
+      if (this.random() < 1/candidates) next = i;
     }
     this.mode = 'patrol';
     this.target(this.cx(next),this.cy(next));
@@ -203,6 +206,11 @@ class Stalker {
   // Seeing the player enter is a one-time observation. Hearing a sprint
   // or remembering a chase around a corner cannot identify a hiding spot.
   beginHide(player,spot) {
+    const anchor=this.goal>=0 ? this.goal : this.cell(this.x,this.y);
+    this.hiding={
+      x:spot.cx,y:spot.cy,dx:spot.dx,dy:spot.dy,anchor,checks:0,
+      air:breathLimit,gasp:0,returning:false,fakeout:false
+    };
     if (!this.active || this.caught) return false;
     const dx=player.x-this.x, dy=player.y-this.y, d=Math.hypot(dx,dy);
     const pursuit=this.mode==='chase';
@@ -210,8 +218,6 @@ class Stalker {
     this.visible=clearLine(this.grid,this.x,this.y,spot.cx,spot.cy);
     const seen=this.visible && d<(pursuit?10:8) && facing>.31*d &&
       clearLine(this.grid,this.x,this.y,player.x,player.y);
-    const anchor=this.goal>=0 ? this.goal : this.cell(this.x,this.y);
-    this.hiding={x:spot.cx,y:spot.cy,dx:spot.dx,dy:spot.dy,anchor,checks:0};
     if (seen && this.target(spot.cx+spot.dx*.48,spot.cy+spot.dy*.48)) {
       this.mode='extract';
       this.investigate=-1;
@@ -221,7 +227,7 @@ class Stalker {
     this.rush=0;
     if (pursuit || this.mode==='search') {
       // Decide once, before following the trail to the last known position.
-      this.hiding.inspect=Math.random()<.5;
+      this.hiding.inspect=this.random()<.5;
       this.mode='search';
       this.memory=this.reaction=0;
       this.investigate=-1;
@@ -243,7 +249,7 @@ class Stalker {
       if (steps>(leaving?9:3)) break;
       const x=this.cx(i), y=this.cy(i), range=Math.hypot(x-ax,y-ay);
       if (!leaving && (range>2.9 || i===h.anchor)) continue;
-      const score=Math.random()+(leaving
+      const score=this.random()+(leaving
         ? range+Number(!clearLine(this.grid,ax,ay,x,y))*3
         : -Math.abs(steps-2)-.5*Math.abs(range-2));
       if (score>high) {best=i;high=score;}
@@ -254,28 +260,75 @@ class Stalker {
     this.target(this.cx(best),this.cy(best));
   }
 
-  startInspection() {
+  startInspection(returning=false) {
     const h=this.hiding;
     // In a narrow aisle keep the creature clear of the opposite wall.
     const room=clearLine(this.grid,h.x,h.y,h.x+h.dx*1.5,h.y+h.dy*1.5);
     const reach=room ? 1.2 : .76;
     if (!this.target(h.x+h.dx*reach,h.y+h.dy*reach)) return false;
+    h.returning=returning;
+    if (returning) this.reaction=.27;
     this.mode='inspect';
     this.investigate=-1;
     this.inspectCooldown=12;
     return true;
   }
 
+  // Step away in view of the opening when possible. In a narrow passage
+  // use the adjacent aisle instead. Every route is on the walkable grid.
+  feint() {
+    const h=this.hiding;
+    const count=this.flood(this.cell(this.x,this.y));
+    let best=-1, high=-Infinity;
+    for (let j=1;j<count;j++) {
+      const i=this.queue[j];
+      if (this.distance[i]>2) break;
+      const x=this.cx(i), y=this.cy(i);
+      const d=Math.hypot(x-this.x,y-this.y);
+      if (d<1) continue;
+      const ahead=(x-this.x)*h.dx+(y-this.y)*h.dy;
+      if (ahead<-.5) continue;
+      const score=ahead/d+Number(this.canWalk(x,y))-Math.abs(d-1.6)*.4;
+      if (score>high) {high=score;best=i;}
+    }
+    if (best<0 || !this.target(this.cx(best),this.cy(best))) return false;
+    h.fakeout=true;
+    this.mode='depart';
+    return true;
+  }
+
+  // The same air supply spans the warning, the retreat and a possible
+  // second look. Keeping the key down at zero cannot refill it.
+  breathe(dt,holding) {
+    const h=this.hiding;
+    h.gasp=Math.max(0,h.gasp-dt);
+    if (!holding) h.air=Math.min(breathLimit,h.air+dt*1.55);
+    else if (h.air>0) {
+      if (h.air>dt+1e-9) h.air-=dt;
+      else {
+        h.gasp=.8-Math.max(0,dt-h.air);
+        h.air=0;
+      }
+    }
+  }
+
   inspectBreath(dt,holding) {
     const p=this.peek, h=this.hiding;
-    const warn=1.15, hold=2, retreat=.85, release=warn+hold;
+    const {warn,hold}=p, retreat=.85, release=warn+hold;
     const before=p.age;
+    const air=h.air, gasping=h.gasp>1e-9;
+    this.breathe(dt,holding);
     p.age+=dt;
     // Count just the part of this tick within the hold window. Repeated
     // taps share one small allowance for delayed or interrupted input.
     if (!holding) h.gap+=Math.max(0,Math.min(p.age,release)-Math.max(before,warn));
-    if (h.gap>.18+1e-9) {
+    // An update can straddle the release cue. Emptying the lungs during
+    // the withdrawal is audible but cannot undo a successful hold.
+    const exhausted=before<release-1e-9 &&
+      (gasping || (holding && h.air===0 && before+air<release-1e-9));
+    if (h.gap>.15+1e-9 || exhausted) {
       this.peek=null;
+      h.returning=false;
       this.mode='extract';
       this.target(h.x+h.dx*.48,h.y+h.dy*.48);
       return;
@@ -299,6 +352,8 @@ class Stalker {
       this.peek=null;
       this.inspectCooldown=12;
       h.anchor=this.cell(this.x,this.y);
+      h.returning=false;
+      if (!p.returning && this.random()<.35 && this.feint()) return;
       this.searchRoute(true);
       return;
     }
@@ -324,7 +379,7 @@ class Stalker {
 
   updateHidden(dt,holdingBreath=false) {
     const h=this.hiding;
-    if (!h || !this.active || this.caught || !Number.isFinite(dt) || dt<=0) return false;
+    if (!h || this.caught || !Number.isFinite(dt) || dt<=0) return false;
     const steps=Math.ceil(dt/.05);
     dt/=steps;
     for (let i=0;i<steps;i++) {
@@ -333,15 +388,17 @@ class Stalker {
         this.inspectBreath(dt,holdingBreath);
         continue;
       }
+      this.breathe(dt,holdingBreath);
+      if (!this.active) continue;
       // A passing patrol can check a nearby opening. Never roll every frame
       // or turn a wall between rooms into a reason to change the route.
       if (this.mode==='patrol' && !this.inspectCooldown && this.visible &&
           Math.hypot(h.x-this.x,h.y-this.y)<3.25) {
         this.inspectCooldown=5;
-        if (Math.random()<.18) this.startInspection();
+        if (this.random()<.18) this.startInspection();
       }
       const extract=this.mode==='extract';
-      if (extract && this.reaction>0) {
+      if ((extract || this.mode==='inspect') && this.reaction>0) {
         this.a=Math.atan2(h.y-this.y,h.x-this.x);
         this.react(dt);
         continue;
@@ -354,8 +411,10 @@ class Stalker {
           if (!extract) {
             this.headFacing=this.facing=this.a;
             h.gap=0;
-            this.peek={age:0};
-            this.inspectBreath(0,false);
+            const warn=h.returning ? .68+.27*this.random() : 1.1+.55*this.random();
+            const hold=1.55+this.random();
+            this.peek={age:0,returning:h.returning,warn,hold,
+              phase:'warn',duration:warn,remaining:warn,lean:0};
             continue;
           }
           this.caught=true;
@@ -372,6 +431,9 @@ class Stalker {
         }
         if (!h.inspect || !this.startInspection()) this.searchRoute();
         h.inspect=false;
+      } else if (h.fakeout) {
+        h.fakeout=false;
+        if (!this.startInspection(true)) this.searchRoute(true);
       } else this.nextPatrol();
       this.facing=rotateTowards(this.facing,this.a,dt*(extract?16:6.8));
       this.headFacing=rotateTowards(this.headFacing,this.a,dt*13);
@@ -421,7 +483,8 @@ class Stalker {
     else this.rush=Math.max(0,this.rush-.8*Math.max(0,turn-.45*dt));
     if (Math.abs(signedAngle(this.a-this.facing))>1.08) return;
     if (pursuit && tracking) this.rush=Math.min(1,this.rush+dt/1.9);
-    const pace = pursuit ? 1.25+.9*this.rush : this.mode==='patrol' ? .58 : .79;
+    const hurry=this.mode==='inspect' && this.hiding?.returning;
+    const pace = pursuit ? 1.25+.9*this.rush : this.mode==='patrol' ? .58 : hurry ? 1.3 : .79;
     const step = Math.min(d,dt*this.speed*pace);
     this.x += dx*step/d;
     this.y += dy*step/d;

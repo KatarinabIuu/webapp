@@ -1,60 +1,15 @@
-// Lower atlas row, drawn in source coordinates (y is relative to row 500).
-// Keep feet fixed across the three camera cuts. Separate the grip and legs
-// once so each limb can pivot while the creature pulls the player closer.
+// Actors are drawn in world units, with the origin on the floor. The lower
+// row of the existing capture sheets supplies the pieces of each rig.
+// Atlas mask coordinates are in source pixels, relative to row 500.
 const drawSwallow=(()=>{
   const joints={
-    basement:{
-      height:424, feet:[[291,476],[785,475],[1275,469]],
-      grip:[251,221, 'M0 82H188V145L149 165L129 158Q199 251 234 221L226 279L135 216V398H0Z',
-        'M0 82H188V145L149 166L127 166L143 224V398H0Z'],
-      pull:[50,.14,6],
-      hip:[94,233, 'M13 221Q71 216 140 224V394H13Z',
-        'M72 218L88 250L102 286L60 341L66 392H139V217Z'],
-      mouth:[693,156, 'M536 78H661L680 132L710 140L690 192L646 181L615 197H535Z',
-        'M573 68L629 154L637 183L683 181L725 201V63Z',
-        'M180 -110H624L707 139L692 183L656 247L747 550H180Z',
-        'M683 127Q674 143 665 183L689 195L709 126Z']
-    },
-    library:{
-      height:507,feet:[[333,510],[834,510],[1350,510]],
-      grip:[267,190,'M22 38H161L198 113L192 151L283 183L266 228L198 193L233 252L210 270L211 421H22Z',
-        'M22 38H161L185 112L195 157L262 190L269 228L199 194L239 256L202 257L210 420H22Z'],
-      pull:[31,.07,11],
-      hip:[143,203,'M87 231L103 181Q140 181 171 212L187 241L202 262V417H30L33 254Z',
-        'M48 178L144 181Q179 216 159 278L119 341L107 411H32Z'],
-      mouth:[715,101, 'M556 23H688L704 66L727 82L727 110L705 132L635 191L558 220Z',
-        'M579 29V125L665 107L708 80L725 79L733 22Z',
-        'M511 0H675L714 69Q738 98 710 131L633 211H511Z',
-        'M704 66Q719 94 705 133Q739 124 731 81L714 62Z']
-    },
-    restaurant:{
-      height:423,feet:[[267,471],[781,490],[1282,487]],
-      grip:[222,225,'M18 67H167V168L211 178L246 206L244 263L173 263L165 437H17Z',
-        'M18 67H162V168L194 178L203 248L169 252L166 435H17Z'],
-      pull:[40,.11,5],
-      hip:[109,244,'M16 220Q81 212 147 235L168 271V432H15Z',
-        'M87 216Q128 262 119 300L69 381L64 429H170V212Z'],
-      mouth:[706,169, 'M528 86H674L691 137L725 132L720 209L681 214L628 244L525 244Z',
-        'M574 72V138L663 164L687 140L735 127V79Z',
-        'M511 0H611L692 134L725 132L720 208L683 211L608 266H511Z',
-        'M692 129Q682 155 683 216L722 219L730 123Z']
-    },
-    exit:{
-      height:467,feet:[[289,499],[807,499],[1300,499]],
-      grip:[265,201,'M53 51H219L207 145L211 174L265 195L252 257L185 249L198 300L164 427H53Z',
-        'M53 51H217L207 145L210 175L219 239L185 244L198 300L164 427H53Z'],
-      pull:[46,.09,15],
-      hip:[135,222, 'M46 189Q111 196 157 224L197 270V421H45Z',
-        'M100 191Q140 232 149 285L102 367L100 421H198V206Z'],
-      mouth:[729,128, 'M573 38H667L698 92L735 106L748 138L735 153L666 166L621 199H578Z',
-        'M571 43L577 114L687 124L750 110L746 40Z',
-        'M450 -210H645L692 93L735 106Q757 133 731 154L683 164L632 237H450Z',
-        'M692 91Q726 114 684 163L741 155L750 124L728 95Z']
-    }
+    basement:{height:383,feet:[null,null,[1275,469]]},
+    library:{height:476,feet:[null,[834,510]]},
+    restaurant:{height:423,feet:[null,[781,490],[1282,487]]},
+    exit:{height:417,feet:[null,null,[1300,499]]}
   };
-
   let cache,runner;
-  // The adult from the library plate also appears in the two wide stunts.
+  // All four sequences use the same adult from the library plate.
   // Save the upper and lower extremities as separate pieces around their
   // anatomical joints so the body can roll freely without the creature's hand.
   function makeRunner(sheet) {
@@ -69,10 +24,11 @@ const drawSwallow=(()=>{
       c.fillStyle='#b9c2b21a';c.fillRect(x,y,w,h);
       return c;
     }
-    const torso=part(86,88,92,126,'M95 109Q119 80 151 89Q180 103 170 211L106 188Z');
+    const torso=part(86,88,92,126,
+      'M99 105Q109 87 134 89Q158 87 164 107Q175 121 167 145L171 159L165 170L170 182Q164 198 146 195L122 191Q102 195 101 176L103 154L96 150Q89 119 99 105Z');
     // Re-cover the concealed portion of the coat with its own shoulder cloth.
     torso.globalCompositeOperation='source-over';
-    torso.drawImage(sheet,123,594,26,23,89,112,90,78);
+    torso.drawImage(sheet,123,594,26,23,89,106,90,92);
     torso.fillStyle='#11140766';
     torso.fill(new Path2D('M86 123L139 117L102 144L147 129L107 169L139 154L102 177Z M168 116L161 191L171 204Z'));
     return {
@@ -111,6 +67,76 @@ const drawSwallow=(()=>{
     arm(1);
     ctx.restore();
   }
+  // Local pivot is the right boot. The pinned leg remains taut as momentum
+  // swings the free knee, head and sleeves around the point of contact.
+  function slam(ctx,x,y,roll,size,arms,t) {
+    ctx.save();ctx.translate(x,y);ctx.rotate(roll);ctx.scale(size,size);
+    const sway=Math.sin(t*.019);
+    const slack=.56+.22*Math.cos(t*.013);
+    function arm(side) {
+      ctx.save();ctx.translate(side*13,-267);
+      ctx.rotate(arms-.45+side*(.25+slack*.67)+sway*.18);
+      ctx.drawImage(runner.arm,-69,-17);
+      ctx.restore();
+    }
+    ctx.save();ctx.globalAlpha*=.81;
+    ctx.translate(-10,-186);ctx.rotate(slack*.77);
+    ctx.drawImage(runner.thigh,-31,-8);
+    ctx.translate(8,70);ctx.rotate(-.6+.26*sway);
+    ctx.drawImage(runner.shin,-57,-20);ctx.restore();
+    arm(-1);
+    ctx.drawImage(runner.thigh,-35,-194);
+    ctx.save();ctx.translate(4,-116);ctx.rotate(-.17);
+    ctx.drawImage(runner.shin,-57,-20);ctx.restore();
+    ctx.save();ctx.translate(0,-278);ctx.rotate(.19*sway);
+    ctx.drawImage(runner.head,-43,-56);ctx.restore();
+    ctx.drawImage(runner.coat,-44,-291);
+    arm(1);
+    ctx.restore();
+  }
+
+  // Tapered glints follow the moving talons. Every trace has a lead and
+  // a trailing point, never a persistent mark on the player.
+  function slash(c,x,y,rotation,size,phase) {
+    if(phase<=0||phase>=1)return;
+    c.save();c.translate(x,y);c.rotate(rotation+Math.PI/4);c.scale(size,size);
+    const front=ramp(phase,0,.53),tail=ramp(phase,.26,1);
+    c.globalAlpha*=Math.sin(Math.PI*phase)**.6;
+    c.lineCap='round';
+    for(let i=-1;i<=1;i++) {
+      for(const [w,color] of [[7,'#aba8b33b'],[2.2,'#f7f2d1']]) {
+        c.beginPath();c.strokeStyle=color;c.lineWidth=w;
+        for(let j=0;j<13;j++) {
+          const a=tail+(front-tail)*j/12;
+          c.lineTo(190*(a-.5)-Math.abs(i)*12,i*18-32*(a-.5)**2);
+        }
+        c.stroke();
+      }
+    }
+    c.restore();
+  }
+
+  // A spray of loose fabric. The strips rotate independently and fall at
+  // different rates as the power returns.
+  function shreds(c,x,y,size,t) {
+    const elapsed=t-2740;
+    if(elapsed<0||elapsed>1300)return;
+    c.save();c.translate(x,y);c.scale(size,size);
+    c.globalAlpha*=1-ramp(elapsed,720,1260);
+    for(let i=0;i<17;i++) {
+      const f=Math.min(1,elapsed/(650+i*28));
+      c.save();
+      c.translate((i%2?-1:1)*(105+Math.sin(i*1.9)*65+i*18)*f,
+        282*f*f-(78+Math.sin(i*3.68)*41)*Math.sin(f*Math.PI));
+      c.rotate(i+f*(8+i*.72));
+      c.scale(1+.43*Math.sin(i),.55+.3*Math.cos(i+f*22));
+      c.fillStyle=i%3?'#12150f':'#464835';
+      c.beginPath();c.moveTo(-17,-3);c.lineTo(11,-5);c.lineTo(7,1);
+      c.lineTo(19,4);c.lineTo(-14,5);c.closePath();c.fill();c.restore();
+    }
+    c.restore();
+  }
+
   function layer(col) {
     const ctx=makeSurface(512,524);
     ctx.translate(-512*col,0);
@@ -127,56 +153,67 @@ const drawSwallow=(()=>{
     return part;
   }
   function prepare(kind,img) {
-    const data=joints[kind],body=[];
-    for(let i=0;i<3;i++) {
+    const body=[];
+    function cell(i) {
       const c=layer(i);
       c.filter='saturate(.69) contrast(1.09) brightness(.93)';
       c.drawImage(img,i*512,506,512,518,i*512,6,512,518);
       c.filter='none';
-      body.push(c);
+      body[i]=c;
+      return c;
     }
-    const [gx,,grip,hole]=data.grip, [,,hips,trousers]=data.hip;
-    const [,,legs,knees,edge,cavity]=data.mouth;
-    const hold=cut(body[0],0,grip,hole);
-    const back=cut(hold,0,hips),front=cut(back,0,trousers);
-    const low=cut(body[1],1,legs),high=cut(low,1,knees);
-    // Lift the dark clothing out of the shadow in the surveillance footage.
-    for(const layer of [hold,back,front,low,high]) {
-      layer.globalCompositeOperation='source-atop';
-      layer.fillStyle=layer===hold?'#dfd7ac14':'#cac4a428';
-      layer.fillRect(0,0,1024,524);
+    function mouth(c,legs,cavity) {
+      c.globalCompositeOperation='destination-out';
+      c.fill(new Path2D(legs));
+      c.globalCompositeOperation='destination-over';
+      c.fillStyle='#080302';
+      c.fill(new Path2D(cavity));c.globalCompositeOperation='source-over';
     }
-    // The elbow overlaps the stationary upper arm through the lift.
-    hold.globalCompositeOperation='destination-out';
-    const seam=hold.createLinearGradient(gx-64,0,gx+6,0);
-    seam.addColorStop(0,'transparent');seam.addColorStop(1,'black');
-    hold.fillStyle=seam;
-    hold.fillRect(0,0,512,524);
-    // The exposed part of the throat stays dark behind the boots.
-    const face=body[1];
-    face.globalCompositeOperation='destination-over';
-    face.fillStyle='#080302';
-    face.fill(new Path2D(cavity));
-    // The diner's forward forearm is hinged at the shoulder. In its low
-    // stance, the same claw can pin the boot and then rake across the floor.
-    const claw=kind==='restaurant' && cut(body[2],2,
+    if(kind==='basement'){
+      cell(2);
+      return {kind,body};
+    }
+    if(kind==='library') {
+      const c=cell(1);
+      mouth(c,'M556 23H688L704 66L727 82L727 110L705 132L635 191L558 220Z',
+        'M704 66Q719 94 705 133Q739 124 731 81L714 62Z');
+      // Separate the outside arm at the shoulder, elbow, and wrist. The
+      // inside contour follows the back leg where these overlap.
+      const arm=cut(c,1,
+        'M825 121Q842 93 881 116L1006 181V420L907 395L896 369L900 325L885 334L879 371L875 355L897 307L937 208L872 164L838 158Z',
+        'M865 103L912 112L1004 181V428L901 393L897 363L900 316L883 321L877 369L859 363L893 302L934 207L869 165Z');
+      const fore=cut(arm,1,'M876 307L932 202Q957 174 978 199L988 412L867 400Z',
+        'M876 307L941 214L978 211L988 412L867 400Z');
+      const claw=cut(fore,1,'M869 333Q916 250 943 291L987 412L870 414Z',
+        'M858 337Q923 274 944 296L987 412L855 416Z');
+      c.globalCompositeOperation='destination-out';
+      c.fill(new Path2D('M877 319H924V376H885L873 363Z M890 163L940 182L933 223L908 202Z'));
+      return {kind,body,arm,fore,claw};
+    }
+    if(kind==='exit') {
+      const c=cell(2);
+      const back=cut(c,2,'M1080 204L1174 203L1196 266L1153 355Q1205 376 1185 409L1175 450L1148 465H1074Z',
+        'M1072 195L1165 212L1198 277L1159 355Q1207 379 1187 415L1186 451L1140 470H1072Z');
+      const arm=cut(c,2,'M1290 137Q1361 60 1410 209Q1426 294 1348 386L1332 479H1272L1275 408Q1231 451 1257 398L1283 361L1324 290Z',
+        'M1280 342L1334 351L1357 474L1278 477L1247 411Z');
+      // Trim the occluded inner contour between the two thighs.
+      c.globalCompositeOperation='destination-out';
+      c.fill(new Path2D('M1261 400Q1308 259 1352 408V481H1261Z'));
+      c.globalCompositeOperation='source-over';
+      return {kind,body,arm,back};
+    }
+    const c=cell(1);
+    mouth(c,'M528 86H674L691 137L725 132L720 209L681 214L628 244L525 244Z',
+      'M692 129Q682 155 683 216L722 219L730 123Z');
+    const edge=new Path2D('M511 0H611L692 134L725 132L720 208L683 211L608 266H511Z');
+    const claw=cut(cell(2),2,
       'M1288 246Q1388 191 1427 307L1346 489H1186V360L1300 273Z',
       'M1297 260L1412 326L1346 506H1181L1188 398Z');
-    if(claw) {
-      claw.globalCompositeOperation='destination-out';
-      const seam=claw.createLinearGradient(0,214,0,278);
-      seam.addColorStop(0,'black');seam.addColorStop(1,'transparent');
-      claw.fillStyle=seam;claw.fillRect(1265,188,220,95);
-    }
-    return {kind,body,hold,back,front,low,high,claw,edge:new Path2D(edge)};
-  }
-
-  function kick(ctx,part,col,x,y,rotation) {
-    ctx.save();
-    ctx.translate(x,y);
-    ctx.rotate(rotation);
-    ctx.drawImage(part.canvas,col*512-x,-y);
-    ctx.restore();
+    claw.globalCompositeOperation='destination-out';
+    const seam=claw.createLinearGradient(0,214,0,278);
+    seam.addColorStop(0,'black');seam.addColorStop(1,'transparent');
+    claw.fillStyle=seam;claw.fillRect(1265,188,220,95);
+    return {kind,body,claw,edge};
   }
   function strike(t,at,decay=160) {
     return t<at?0:Math.exp((at-t)/decay);
@@ -193,95 +230,166 @@ const drawSwallow=(()=>{
     if(move)move();
     c.restore();
   }
-  function legs(c,p,draw,kickAngle,pace) {
-    const [x,y]=joints[p.kind].mouth;
-    c.save();c.clip(p.edge);
-    c.translate(x+draw*167,y);c.rotate((1-draw)*kickAngle);
-    c.scale(1-draw*.21,1-draw*.72);c.translate(-x,-y);
-    kick(c,p.low,1,x,y,-pace);
-    kick(c,p.high,1,x,y,pace);
-    c.restore();
-  }
-
-  // B2. Loop a tapering tentacle around the torso. Each half turn has
-  // separate depth ordering, so the player's coat hides the far strands.
-  function coil(c,x,y,angle,turn,wind,front) {
-    c.save();
-    c.translate(x,y);c.rotate(angle);
-    c.lineCap='round';
-    const path=new Path2D();
-    if(!front) {
-      const dx=751-x,dy=243-y;
-      const u=dx*Math.cos(angle)+dy*Math.sin(angle);
-      const v=dy*Math.cos(angle)-dx*Math.sin(angle);
-      path.moveTo(u,v);
-      path.bezierCurveTo(u-30,v+58,-106,71,57*Math.cos(turn),6*Math.sin(turn*.63));
+  // B2. One flexible leg closes around the boot. The ankle is the pivot,
+  // so the other knee and the player's arms trail each change of direction.
+  const blows=[1140,2020,2870,3640];
+  function thump(c,p,t,angle) {
+    const low=angle==='floor',high=angle==='cctv';
+    const grab=ramp(t,115,320),hoist=ramp(t,270,800);
+    let travel=-1,roll=-2.46*hoist,impact=0;
+    let height=31+hoist*411;
+    if(t>=795) {
+      const drop=ramp(t,800,1140);
+      height=442-406*drop;
+      roll=-2.46+.89*drop;
     }
-    const count=124;
-    let last=false;
-    for(let i=0;i<count*wind;i++) {
-      const q=i/count, phase=turn+q*18.6;
-      const show=(Math.sin(phase)>0)===front;
-      const xx=Math.cos(phase)*(57-q*17), yy=q*174+6*Math.sin(phase*.63);
-      if(show&&last)path.lineTo(xx,yy);
-      else path.moveTo(xx,yy);
-      last=show;
+    for(let i=0;i<blows.length;i++) {
+      const at=blows[i];
+      if(t<at)break;
+      const side=i%2?1:-1;
+      const f=i===3?0:ramp(t,at+103,blows[i+1]);
+      const arch=Math.sin(f*Math.PI);
+      impact=strike(t,at,134);
+      travel=side*Math.cos(f*Math.PI);
+      roll=side*Math.PI*(.5-f);
+      height=36+arch*169+impact*22*Math.sin((t-at)*.04);
     }
-    for(const [width,color,y] of [[20,'#201708',1],[16,'#766437',0],[11,'#a08a4f',-2],[4,'#d9c994',-4]]) {
-      c.save();c.translate(0,y);c.strokeStyle=color;c.lineWidth=width;c.stroke(path);c.restore();
-    }
-    c.setLineDash([1,4]);c.lineCap='butt';c.lineWidth=13;
-    c.strokeStyle='#41311175';c.stroke(path);
-    c.restore();
-  }
-  function reel(c,p,t) {
-    if(t>=3760) {
-      const drop=strike(t,3760,360);
-      pose(c,p,2,{tall:1-.14*drop+.04*Math.sin(t*.012),lean:.09*drop});
-      return;
-    }
-    const wind=ramp(t,130,1320),swing=Math.sin(t*.006)*(1-ramp(t,1700,2450));
-    const haul=ramp(t,1330,2280),tight=ramp(t,2250,2670);
-    const crush=ramp(t,2690,2990)*.32+ramp(t,3080,3690)*.68;
-    const turn=1.1+wind*2.4+.18*Math.sin(t*.014);
-    const x=556+swing*36+haul*103+73*tight+197*crush;
-    const y=209-120*wind+63*haul+12*Math.sin(t*.012)*(1-tight);
-    const angle=swing*.29+haul*1.43+.12*tight;
-    pose(c,p,1,{lean:.052*swing,tall:1+.054*Math.sin(t*.008)},()=>{
-      c.save();if(t>1790)c.clip(p.edge);
-      coil(c,x,y,angle,turn,wind,false);
-      victim(c,x,y,angle,.86-crush*.24,-.52+.7*wind,.28-.2*wind,t);
-      coil(c,x,y,angle,turn,wind,true);
-      c.restore();
-    });
-  }
-
-  // Archive. The long arm swings around the elbow. The hips lag behind
-  // each reversal until the body folds sideways and the jaw snaps shut.
-  function whip(c,p,t) {
-    if(t<1780) {
-      const yank=ramp(t,340,538)-ramp(t,550,865);
-      const recoil=ramp(t,755,1040)-ramp(t,1100,1370);
-      const snap=ramp(t,1400,1780);
-      const arc=.38*yank-.47*recoil+.13*snap;
-      pose(c,p,0,{lean:.11*recoil-.06*yank,tall:.91+.085*yank+.06*snap},()=>{
-        c.save();c.translate(267+snap*33,190+12*snap);c.rotate(arc);c.translate(-267,-190);
-        const lag=.36*Math.sin(t*.019)+.51*yank-.36*recoil+snap*.95;
-        kick(c,p.back,0,143,203,lag-.12);
-        kick(c,p.front,0,143,203,lag+.27);
-        c.drawImage(p.hold.canvas,0,0);
+    const lean=-.17*travel*(1-hoist*.2)+.04*Math.sin(t*.011);
+    const tall=.95+.075*hoist-.17*impact-.07*ramp(t,3790,4330);
+    pose(c,p,2,{lean,tall});
+    const loose=ramp(t,3760,4210);
+    const x=194*travel,y=-height;
+    const rootX=-59-229*lean,rootY=-229*tall;
+    const endX=x*(1-loose)*grab+rootX*(1-grab+loose);
+    const endY=y*grab*(1-loose)+rootY*(1-grab+loose);
+    c.save();c.scale(1/400,1/400);
+    const bend=58+52*Math.sin(t*.009);
+    if(loose<1) {
+      c.save();
+      c.globalAlpha=Math.min(1,3*grab,4*(1-loose));
+      // Carry the skin from the original front leg along the curve, from
+      // a broad pale joint to the tapered gold hook that holds the foot.
+      function strip(x1,y1,x2,y2,width,phase) {
+        const dy=y2-y1,dx=x2-x1;
+        c.save();c.translate(x1,y1);c.rotate(Math.atan2(-dx,dy));
+        c.drawImage(p.body[2].canvas,336+13*phase,230+110*phase,30,7,
+          -width/2,-3,width,Math.hypot(dx,dy)+6);
         c.restore();
-      });
-    }else if(t<3020) {
-      const bite=ramp(t,1880,2080)*.18+ramp(t,2190,2410)*.19+ramp(t,2490,2900)*.63;
-      const roll=Math.sin(t*.018);
-      pose(c,p,1,{lean:roll*.14,tall:1+.073*roll},()=>legs(c,p,bite,.38*roll,.25*Math.sin(t*.028)));
-    }else {
-      const hunch=ramp(t,3020,3190)-ramp(t,3300,4280);
-      pose(c,p,2,{lean:.19*hunch,tall:1-.21*hunch+.05*strike(t,3300)*Math.sin(t*.044)});
+      }
+      let x1=rootX,y1=rootY;
+      for(let i=1;i<=45;i++) {
+        const f=i/45,q=1-f;
+        const xx=rootX*q**3+3*(rootX-58)*q*q*f+3*(-95+endX*.45)*q*f*f+endX*f**3;
+        const yy=rootY*q**3+3*(rootY-114)*q*q*f+3*(endY-bend)*q*f*f+endY*f**3;
+        strip(x1,y1,xx,yy,22+24*q+7*Math.sin(f*7),f);
+        x1=xx;y1=yy;
+      }
+      c.beginPath();c.arc(rootX,rootY,24,0,2*Math.PI);c.clip();
+      c.drawImage(p.body[2].canvas,294,168,45,44,rootX-24,rootY-24,48,48);
+      c.restore();
     }
+    const freeze=Math.min(t,3730);
+    const size=low?.93:high?.79:.86;
+    const arms=1.03*Math.cos(roll)*Math.sin(freeze*.018);
+    c.save();
+    c.translate(x,y);
+    if(high)c.transform(1,-.06,.1,.93,0,0);
+    if(low)c.transform(1,.024,-.04,1.02,0,0);
+    slam(c,0,0,roll,size,arms,freeze);
+    c.restore();
+    if(grab>0&&loose<1) {
+      c.save();c.translate(endX,endY);c.rotate(roll);
+      c.scale(.46+.45*grab,.72);
+      c.lineCap='round';
+      for(const [width,color,offset] of [[27,'#483316',4],[22,'#8a652c',1],[11,'#ac8e52',-4],[3,'#c7ac77',-6]]) {
+        c.beginPath();c.moveTo(-24,offset);
+        c.bezierCurveTo(-12,offset+15,17,offset+7,24,offset-6);
+        c.strokeStyle=color;c.lineWidth=width;c.stroke();
+      }
+      c.restore();
+    }
+    for(let i=0;i<blows.length;i++)dirt(c,t,blows[i],(i%2?1:-1)*378,0,162);
+    c.restore();
   }
 
+  // Library. Keep both knees and boots near the floor as the upper body
+  // recoils. After the last blow the pelvis and shoulders fall separately.
+  function buckle(c,x,y,tilt,collapse,beat,t,size) {
+    c.save();c.translate(x,y);c.scale(size,size);
+    const lag=Math.sin(t*.019)*(1-collapse);
+    const bend=Math.acos(Math.max(0,Math.min(1,(-y/size-3)/202)));
+    for(const side of [-1,1]) {
+      const knee=(bend+side*.23)*(1-collapse)+(-1.43+side*.11)*collapse;
+      c.save();c.translate(side*9,1);c.rotate(knee);
+      c.drawImage(runner.thigh,-31,-8);
+      c.translate(8,70);c.rotate(-.28-1.95*bend*(1-collapse));
+      c.drawImage(runner.shin,-57,-20);c.restore();
+    }
+    c.rotate(tilt);c.translate(0,-95);
+    for(const side of [-1,1]) {
+      if(side===1) {
+        c.save();c.rotate(.27*beat-.25*collapse);
+        c.drawImage(runner.head,-43,-56);c.restore();
+        c.drawImage(runner.coat,-44,-13);
+      }
+      c.save();c.translate(side*13,10);
+      c.rotate(-.42+side*(.46+lag*.2)+1.63*beat*(1-collapse)+collapse*2.78);
+      c.drawImage(runner.arm,-69,-17);c.restore();
+    }
+    c.restore();
+  }
+
+  // Solve a two-bone arm aiming the hooked fingers at an authored target.
+  // Rotating each joint independently keeps the talons leading the swipe.
+  function reachClaw(c,p,x,y) {
+    const sx=852,sy=136,dx=x-sx,dy=y-sy;
+    const aim=Math.atan2(dy,dx);
+    const d=Math.min(287,Math.max(64,Math.hypot(dx,dy)));
+    const bend=Math.acos(Math.min(1,(d*d+124*124-165*165)/(2*d*124)));
+    const a=aim-bend,ex=sx+124*Math.cos(a),ey=sy+124*Math.sin(a);
+    const b=Math.atan2(sy+d*Math.sin(aim)-ey,sx+d*Math.cos(aim)-ex);
+    function segment(part,x,y,ox,oy,rotation) {
+      c.save();c.translate(x,y);c.rotate(rotation);
+      c.drawImage(part.canvas,512-ox,-oy);c.restore();
+    }
+    segment(p.arm,sx,sy,852,136,a-.56);
+    segment(p.fore,ex,ey,956,201,b-1.91);
+    segment(p.claw,ex+94*Math.cos(b),ey+94*Math.sin(b),922,291,b-1.57);
+  }
+  const cuts=[810,1520,2280,2780];
+  function rend(c,p,t,angle) {
+    const low=angle==='floor',high=angle==='cctv';
+    let recoil=0,arc=0,index=0;
+    for(let i=0;i<cuts.length;i++) {
+      const at=cuts[i];
+      if(t>=at)recoil=strike(t,at,190);
+      if(t>=at-260)index=i;
+      arc+=ramp(t,at-155,at+155)*(i%2?-1:1);
+    }
+    const fall=ramp(t,2770,3240),hunch=ramp(t,3000,3550)-ramp(t,3740,4440);
+    const at=cuts[index],sweep=ramp(t,at-282,at-40)-ramp(t,at+95,at+275);
+    const lean=.064+.14*sweep+.22*hunch-.063*Math.sin(t*.011);
+    const tall=.96-.12*arc-.2*hunch;
+    const size=low?1.06:high?.88:.97;
+    const sink=18*ramp(t,805,1230)+24*ramp(t,1600,1950)+31*ramp(t,2250,2550);
+    const x=-214-54*fall-24*recoil;
+    const y=(-192*size+sink+12*recoil)*(1-fall)-37*fall;
+    const tilt=.08-1.66*fall-.61*recoil-.16*Math.sin(t*.018)*(1-fall);
+    pose(c,p,1,{lean,tall});
+    c.save();c.scale(1/476,1/476);
+    buckle(c,x,y,tilt,fall,recoil,Math.min(t,3230),size);
+    const reach=145+128*sweep-40*fall;
+    const targetY=62+310*arc+287*fall+sink*.76;
+    c.save();c.transform(1,0,lean,tall,-834-510*lean,-510*tall);
+    reachClaw(c,p,855-reach,targetY);
+    c.restore();
+    for(let i=0;i<cuts.length;i++) {
+      const phase=(t-cuts[i]+87)/236;
+      slash(c,x-27,y-63,i%2?-1.62:.22,1.34,phase);
+    }
+    dirt(c,t,3240,-329,0,126);
+    c.restore();
+  }
   function dirt(c,t,at,x,y,strength) {
     const f=(t-at)/480;
     if(f<0||f>1)return;
@@ -326,42 +434,72 @@ const drawSwallow=(()=>{
     }
   }
 
-  // Exit. Compress, launch, then let the collar trace a ballistic arc
-  // above the open jaws. The legs continue rotating after the catch.
-  function toss(c,p,t) {
-    if(t<970) {
-      const dip=ramp(t,160,640), throwUp=ramp(t,655,970);
-      pose(c,p,0,{tall:1-.25*dip+.34*throwUp,lean:-.072*throwUp},()=>{
-        c.save();c.translate(265,201);c.rotate(.43*throwUp-.17*dip);c.translate(-265,-201);
-        kick(c,p.back,0,135,222,.16*Math.sin(t*.013)+.58*throwUp);
-        kick(c,p.front,0,135,222,-.25*Math.sin(t*.019)+.16*throwUp);
-        c.drawImage(p.hold.canvas,0,0);c.restore();
-      });
-      return;
-    }
-    if(t<3180) {
-      const u=Math.min(1,(t-970)/1260);
-      const spring=ramp(t,1800,2200)-ramp(t,2240,2690);
-      const drop=strike(t,2690,145);
-      pose(c,p,1,{tall:.94+.07*spring-.16*drop,lift:83*spring,lean:-.12*spring},()=>{
-        if(t<2260) {
-          const progress=ramp(t,1010,2160);
-          const x=549+106*u+42*ramp(t,2140,2250),y=3+117*u-622*u*(1-u);
-          victim(c,x,y,.38+2.48*progress,.81,.46+.95*Math.sin(t*.014),.52,t);
-        }else {
-          const gulp=.22*ramp(t,2260,2460)+.78*ramp(t,2570,3060);
-          legs(c,p,gulp,.31*(1-gulp),.21*Math.sin(t*.025));
-        }
-        dirt(c,t,2690,790,495,224);
-      });
-    }else {
-      const land=strike(t,3180,250);
-      pose(c,p,2,{tall:1-.23*land+.024*Math.sin(t*.008),lean:.04*land},()=>{
-        dirt(c,t,3180,1295,496,234);
-      });
-    }
+  // EXIT. The arm textures have their own resting axes and pivot lengths.
+  // Attach the hand first, then orient and extend the arm from its shoulder.
+  function clasp(c,p,back,x,y,tx,ty) {
+    const a=Math.atan2(ty-y,tx-x),len=Math.hypot(tx-x,ty-y);
+    const angle=back?1.64:1.79,rest=back?158:231;
+    c.save();c.translate(x,y);c.rotate(a);
+    c.scale(len/rest,1);c.rotate(-angle);
+    c.drawImage((back?p.back:p.arm).canvas,1024-(back?1152:1348),back?-246:-178);
+    c.restore();
   }
-
+  // Only discarded clothing is visible when the feed returns. Draw the
+  // folded garments as flat shapes, never cut or reveal the player's model.
+  const jacket='M-48 -28L-30 -43L-12 -38L6 -51L31 -43L43 -21L42 32L27 36L19 8L17 39L-33 42L-29 9L-59 38L-74 29L-55 7Z';
+  const boots='M-46 -20L-16 -44L35 -28L59 -39L72 -24L42 -6L12 -13L49 16L61 7L75 22L51 39L-19 17L-44 11Z';
+  function garment(c,t,top) {
+    const f=Math.max(0,Math.min(1,(t-2730)/(top?600:790)));
+    const end=top?3330:3520;
+    const x=top?-237-190*f:-72+416*f;
+    const y=top?-282:-182;
+    const u=f*(2-f);
+    const bounce=strike(t,end,154)*Math.abs(Math.sin((t-end)*.019));
+    c.save();
+    c.translate(x,y*(1-f*f)-63*Math.sin(Math.PI*f)-18*u-38*bounce);
+    c.scale(1,.93-.55*ramp(f,.78,1)+.18*bounce);
+    c.rotate((top?-1:1)*Math.PI*(u*2));
+    c.fillStyle='#0a0b08';c.fill(new Path2D(top?jacket:boots));
+    c.restore();
+    dirt(c,t,end,x,0,115);
+  }
+  function tear(c,p,t,angle) {
+    const low=angle==='floor',high=angle==='cctv';
+    const lift=ramp(t,230,800);
+    let effort=0;
+    for(const at of [1030,1720,2320])effort+=ramp(t,at-230,at)-ramp(t,at+32,at+265);
+    const pull=ramp(t,805,2700),apart=ramp(t,2660,2880),rest=ramp(t,3130,4240);
+    const strain=effort*(1-apart),crouch=ramp(t,15,255)-lift;
+    const tall=.94-.16*crouch+.06*lift-.052*strain-.14*rest;
+    const lean=.084+.09*crouch-.19*apart+.06*rest-.084*strain;
+    const size=(low?.98:high?.83:.91)*(1+.09*strain);
+    const roll=-.18-.43*lift-.38*pull-.072*strain;
+    const footX=-211+83*lift+47*pull+28*strain;
+    const footY=-62-63*lift-43*pull+18*strain;
+    const shoulderX=footX+Math.sin(roll)*size*243;
+    const shoulderY=footY-Math.cos(roll)*size*243;
+    const upperX=shoulderX-98*apart+172*rest;
+    const upperY=shoulderY-82*apart+280*rest;
+    const lowerX=footX+389*apart-193*rest;
+    const lowerY=footY-70*apart+129*rest;
+    c.save();c.scale(1/417,1/417);
+    clasp(c,p,true,-148-253*lean,-253*tall,upperX,upperY);
+    c.restore();
+    pose(c,p,2,{lean,tall});
+    c.save();c.scale(1/417,1/417);
+    if(t<2740) {
+      slam(c,footX,footY,roll,size,.47+.9*Math.sin(t*.021),t);
+      // A folded row of fingers over the near edge of the coat.
+      c.save();c.translate(upperX,upperY);c.rotate(roll);
+      c.drawImage(p.back.canvas,68,356,72,94,-43,-34,66,79);
+      c.restore();
+    } else {
+      garment(c,t,true);garment(c,t,false);
+      shreds(c,-89,-225,.82,t);
+    }
+    clasp(c,p,false,48-321*lean,-321*tall,lowerX,lowerY);
+    c.restore();
+  }
   function warm(kind) {
     const img=preloadedImages[captureSheets[kind]];
     const human=preloadedImages[captureSheets.library];
@@ -370,13 +508,25 @@ const drawSwallow=(()=>{
     if(cache?.kind!==kind)cache=prepare(kind,img);
     return true;
   }
-  const actions={basement:reel,library:whip,restaurant:rake,exit:toss};
-  function draw(ctx,kind,ms,reduced) {
+  const actions={basement:thump,library:rend,restaurant:rake,exit:tear};
+  function draw(ctx,kind,ms,reduced,angle='side') {
     if(!warm(kind))return;
     const cues=feedCues[kind];
     const t=reduced?cues.stills[cues.cuts.reduce((n,at)=>n+Number(ms>=at),0)]:ms;
-    actions[kind](ctx,cache,t);
+    ctx.save();
+    if(angle==='front'&&typeof drawFrontFeed==='function')drawFrontFeed(ctx,kind,t);
+    else actions[kind](ctx,cache,t,angle);
+    // Only silhouettes remain once the power cuts. Actor ink is its own
+    // transparent layer; only existing pixels are darkened here.
+    if(kind==='exit'&&t>=2340) {
+      ctx.globalAlpha=ramp(t,2340,2480);
+      ctx.globalCompositeOperation='source-atop';
+      ctx.fillStyle='#0a0b08';ctx.fillRect(-3,-3,6,6);
+    }
+    ctx.restore();
   }
   draw.warm=warm;
+  draw.runner=()=>runner;
+  Object.assign(draw,{victim,slam,slash,shreds});
   return draw;
 })();

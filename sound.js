@@ -1,6 +1,10 @@
 // Each ground contact layers a short surface sound over the monster's low thud.
 // Columns: existing effect, source offset (s), playback rate, output length (s), gain.
 const stepLayers = {
+  slam:       [['nttWalking',2.07,.81,.46,.68],['door',.065,.73,.32,.43]],
+  rake:       [['pageFlip',.52,1.45,.22,.51],['walking',.12,1.75,.12,.24]],
+  strain:     [['door',.16,.52,.54,.44],['pageFlip',.58,.45,.37,.35]],
+  drop:       [['door',.046,1.45,.29,.51],['nttWalking',.12,1.65,.21,.31]],
   latch:      [['door',.025,1.12,.33,.38],['pageFlip',.64,.59,.22,.28]],
   shuffle:    [['pageFlip',.61,.78,.30,.38],['walking',.12,.65,.19,.24]],
   wrench:     [['door',.06,.72,.48,.54],['nttWalking',2.08,1.55,.31,.39]],
@@ -267,6 +271,33 @@ class SoundEngine {
       osc.connect(volume).connect(this.masterGain);
       osc.start(t);osc.stop(t+.17);
     }
+  }
+
+  // A filtered rush of air, with a shorter, sharper intake at exhaustion.
+  playBreath(gasp) {
+    const ctx=this.ctx;
+    if(this.muted || document.hidden || !ctx || ctx.state==='closed')return;
+    const duration=gasp?.43:.65;
+    if(!this.airNoise) {
+      this.airNoise=ctx.createBuffer(1,Math.ceil(.7*ctx.sampleRate),ctx.sampleRate);
+      const data=this.airNoise.getChannelData(0);
+      let seed=7193;
+      for(let i=0;i<data.length;i++)data[i]=(seed=(Math.imul(seed,16807)>>>0))/2147483648-1;
+    }
+    const t=ctx.currentTime, air=ctx.createBufferSource();
+    air.buffer=this.airNoise;
+    const filter=ctx.createBiquadFilter(), level=ctx.createGain();
+    filter.type='bandpass';
+    filter.Q.value=1.36;
+    filter.frequency.setValueAtTime(gasp?560:1040,t);
+    filter.frequency.exponentialRampToValueAtTime(gasp?1590:410,t+duration);
+    level.gain.setValueAtTime(0,t);
+    level.gain.linearRampToValueAtTime(gasp?.19:.108,t+(gasp?.065:.14));
+    level.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    air.connect(filter).connect(level).connect(this.masterGain);
+    this.stepSources.add(air);
+    air.onended=()=>this.stepSources.delete(air);
+    air.start(t,0,duration);
   }
 
   playPowerOnSound() {

@@ -27,13 +27,17 @@ function drawInspection(ctx,kind,desk,p,yaw,now,reduced) {
   const pose=inspectionPoses[kind];
   const {width:w,height:h}=ctx.canvas, span=Math.min(h,w*1.29);
   const [ax,ay]=faceMarks[kind].grip[2];
-  const t=p.age, lean=p.lean, inView=ramp(lean,.11,.6);
+  const lean=p.lean, inView=ramp(lean,.11,.6);
+  // Match the scan to the actual watch window. On the second pass it
+  // leans in from the opposite side before the first footstep fades.
+  const t=p.age<p.warn?1.1*p.age/p.warn:p.age<p.warn+p.hold?
+    1.1+2.05*(p.age-p.warn)/p.hold:3.15+p.age-p.warn-p.hold;
   const grab=!reduced && p.phase==='caught'?ramp(now-p.time,0,.23):0;
   const move=reduced?0:lean;
-  const shift=kind==='restaurant'?-1:1;
+  const shift=(kind==='restaurant'?-1:1)*(p.returning?-1:1);
   const scan=samplePose([[0,-.29],[1.1,-.093],[1.54,-.108],[1.8,.08],[2.47,.105],
     [2.64,-.014],[3.25,0],[4,.31]],t)[1]*shift;
-  const roll=desk?pose.roll*(1-ramp(t,1.45,2.15)*.58)+.09*Math.sin(4*t):scan*.58;
+  const roll=desk?pose.roll*(p.returning?-.85:1)*(1-ramp(t,1.45,2.15)*.58)+.09*Math.sin(4*t):scan*.58;
   const fit=kind==='basement'?Math.min(span,w*.85):span;
   const height=desk?pose.desk*span:pose.locker*fit;
   const size=height*(reduced?1:.49+.51*lean+.28*grab)/512;

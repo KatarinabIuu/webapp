@@ -305,8 +305,11 @@ function stepWorld(dt) {
     else grace=2;
   }
   let pressure=0;
+  if(shelter?stepShelter(dt):enemy.active&&enemy.update(dt,player,fast)) {
+    caught();
+    return;
+  }
   if(enemy.active) {
-    if(shelter?stepShelter(dt):enemy.update(dt,player,fast)) { caught();return; }
     const dx=enemy.x-player.x,dy=enemy.y-player.y,d=Math.hypot(dx,dy);
     const hunting=enemy.mode==='chase'||enemy.mode==='extract';
     const kind=encounters[roomMonsters[level.id]].kind;

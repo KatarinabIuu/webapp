@@ -5,7 +5,7 @@ function createStruggle() {
   const button = document.getElementById('resist');
   const unit = x => Math.max(0, Math.min(1, x));
   const seed = (Math.random() * 0xffffffff) >>> 0;
-  let w, h, film, pixels, depth, spray, drops;
+  let w, h, film, pixels, depth;
   let state, currentCount, goal;
   button.innerHTML = `
     <span class="breakout-action">
@@ -23,11 +23,11 @@ function createStruggle() {
   const result = button.querySelector('.breakout-result');
   button.hidden = true;
 
-  // Interpolate from a thin rusty stain through a wet red rim to a dark clot.
+  // Let the edges of the image lose exposure as the grip tightens.
   const stops = [
-    [0, 75,0,2,0], [65, 128,3,4,68], [93, 147,2,2,116],
-    [99, 184,10,6,170], [103, 97,1,3,212], [118, 122,0,1,223],
-    [170, 65,1,2,240], [233, 22,0,1,253], [350, 6,0,1,255]
+    [0, 33,34,25,0], [62, 26,28,22,24], [96, 20,24,20,70],
+    [118, 14,19,17,167], [153, 9,13,12,219], [200, 4,6,5,245],
+    [240, 2,4,4,254], [350, 0,0,0,255]
   ];
   const palette = new Uint8ClampedArray(351 * 4);
   for (let i=1; i<stops.length; i++) {
@@ -52,7 +52,7 @@ function createStruggle() {
     let n=seed;
     const rand=() => ((n=Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
 
-    // Cache a rough, uneven meniscus. The frame loop only needs a palette shift.
+    // Cache an uneven vignette. The frame loop only needs a palette shift.
     for (let step=64; step>=2; step/=2) {
       const stride=Math.ceil(w/step)+1;
       const grid=Float32Array.from({length:stride*(Math.ceil(h/step)+1)},()=>rand()-.5);
@@ -72,74 +72,26 @@ function createStruggle() {
       depth[i]+=Math.sqrt(x*x+y*y)*202-140+rand()*7;
     }
 
-    // Directional spatter with fine satellites breaking off each trail.
-    const layer=document.createElement('canvas');
-    layer.width=w; layer.height=h;
-    const ctx=layer.getContext('2d');
-    spray=layer;
-    for (let j=0; j<32; j++) {
-      const angle=rand()*Math.PI*2, r=.25+rand()*.28;
-      ctx.save();
-      ctx.translate(w*(.5+r*Math.cos(angle)),h*(.5+r*Math.sin(angle)));
-      ctx.rotate(angle+rand()-.5);
-      for (let i=0; i<36; i++) {
-        const s=.32+rand()**6*2.7, x=rand()**2*80;
-        const y=(rand()-.5)*(10+x*.45);
-        ctx.fillStyle=i%3 ? '#570002bd' : '#a90805b0';
-        ctx.beginPath();
-        ctx.moveTo(x-s*rand()*5,y);
-        ctx.quadraticCurveTo(x+s,y-1.7*s,x+s,y);
-        ctx.quadraticCurveTo(x+s,y+1.4*s,x-s,y+s*.3);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-    drops=Array.from({length:20},(_,i)=>({
-      x:(i+rand())*w/20, radius:.6+rand()**2*3,
-      start:rand()*.4, speed:.34+rand()*.65, lean:rand()*9-4.5
-    }));
   }
 
-  function stain(blood, ms, reduced, pulse) {
-    if (blood<=0) {
+  function dim(darkness, ms, reduced, pulse) {
+    if (darkness<=0) {
       canvas.hidden=true;
       return;
     }
     canvas.hidden=false;
-    const b=unit(blood);
+    const b=unit(darkness);
     const beat=reduced ? 0 : Math.sin(ms*.009)*3-pulse*7;
     const fill=Math.round(164*b+unit((b-.78)/.22)**2*156+beat);
     for (let i=0; i<pixels.length; i++) {
       pixels[i]=colors[Math.max(0, Math.min(350, depth[i]+fill))];
     }
     ink.putImageData(film,0,0);
-    ink.globalAlpha=unit(b*4)*unit((1-b)*4);
-    ink.drawImage(spray,0,0);
-    for (const {x,radius:r,start,speed,lean} of drops) {
-      const y=(b-start)*speed*h;
-      if (y<=0) continue;
-      ink.save();
-      ink.translate(x,y);
-      ink.fillStyle='#430001bc';
-      ink.beginPath();
-      ink.moveTo(lean-r*2,-y);
-      ink.bezierCurveTo(-r,y*-.55,-r*.32,-r*2,-r,0);
-      ink.bezierCurveTo(-r,2*r,r,2*r,r,0);
-      ink.bezierCurveTo(r*.64,-r*3,r,-y*.68,lean+2*r,-y);
-      ink.fill();
-      ink.strokeStyle='#fb756256';
-      ink.beginPath();
-      ink.moveTo(-r*.55,-r*1.8);
-      ink.quadraticCurveTo(-r*.82,r*.16,-r*.23,r*.48);
-      ink.stroke();
-      ink.restore();
-    }
-    ink.globalAlpha=1;
     canvas.style.opacity=unit(b*8);
   }
 
-  function draw({ms,blood,count,needed,remaining,status,pulse=0,reduced}) {
-    stain(blood,ms,reduced,pulse);
+  function draw({ms,darkness,count,needed,remaining,status,pulse=0,reduced}) {
+    dim(darkness,ms,reduced,pulse);
     const next=status==='resist' && !Number.isFinite(needed) ? 'spent' : status;
     if (state!==next) {
       state=next;

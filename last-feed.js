@@ -1,143 +1,175 @@
-// Each shot describes the zoom, focus in tile units from the feet and roll.
-// Reduced motion holds a single composed pose throughout each shot.
+// Timings (ms) shared by the two actor rigs, the camera and impact sounds.
 const feedCues={
   basement:{
-    duration:5100,cuts:[1410,2660,3760],stills:[1080,2270,3050,4270],eye:[-.16,.84],
-    shots:[[1,1.11,-.1,-.12,.49,.56,0],[1.27,1.46,-.26,-.31,.56,.73,-.042],
-      [1.78,1.99,-.35,-.26,.72,.78,.036],[1.14,1,-.08,0,.49,.46,0]],
-    sounds:[[190,'basement',.7],[660,'shuffle',.62],[1220,'wrench',.38],
-      [1640,'basement',.68],[2370,'shuffle',.47],[2690,'gulp',.7],[3150,'gulp',.73],[3750,'basement',.87],[4270,'shuffle',.32]]
+    duration:5100,cuts:[900,2370,3850],stills:[720,1660,2880,4080],
+    hits:[1140,2020,2870,3640],
+    sounds:[[180,'basement',.71],[580,'strain',.66],[975,'rake',.5],
+      [1140,'slam',.92,-.68],[1820,'rake',.43],[2020,'slam',.88,.68],
+      [2700,'rake',.48],[2870,'slam',.9,-.68],[3450,'rake',.52],
+      [3640,'slam',1,.68],[3960,'shuffle',.4,.56],[4570,'basement',.46]]
   },
   library:{
-    duration:4600,cuts:[890,1780,3020],stills:[410,1520,2170,3700],eye:[-.04,.55],
-    shots:[[1.52,1.3,-.32,-.2,.68,.68,.035],[1.09,1.24,-.13,-.15,.56,.61,-.056],
-      [1.52,1.68,-.34,-.28,.74,.77,.022],[1.02,1.19,-.04,-.16,.43,.51,0]],
-    sounds:[[320,'library',.73],[575,'shuffle',.37],[814,'wrench',.47],[1280,'shuffle',.6],
-      [1735,'gulp',.85],[2160,'library',.69],[2530,'gulp',.72],[3010,'library',.65],[3410,'shuffle',.32]]
+    duration:4600,cuts:[1050,1810,3070],stills:[640,1550,2420,3640],
+    hits:[810,1520,2280,2780,3240],
+    sounds:[[220,'library',.6],[705,'rake',.92,.4],[810,'library',.76,-.3],
+      [1420,'rake',.9,-.35],[1520,'wrench',.54,.34],[2180,'rake',.91,.4],
+      [2280,'library',.61,-.36],[2690,'rake',1,-.42],[2780,'wrench',.67,.34],
+      [3240,'slam',.68,-.32],[3830,'library',.45]]
   },
   restaurant:{
-    duration:5400,cuts:[1340,2220,3970],stills:[650,1750,2630,4570],eye:[.13,.18],
-    shots:[[1,1.12,-.39,-.21,.39,.4,.012],[1.45,1.8,-.34,-.33,.28,.3,-.033],
-      [1.41,1.79,-.4,-.18,.51,.71,.01],[1.19,1,-.16,-.02,.43,.43,0]],
+    duration:5400,cuts:[1340,2220,3970],stills:[650,1750,2630,4570],
+    hits:[530,1210,1630,2220,2840,3660,3970],
     sounds:[[175,'restaurant',.63],[470,'shuffle',.85],[745,'restaurant',.62],[1150,'shuffle',.88],
       [1560,'wrench',.49],[2030,'restaurant',.66],[2280,'gulp',.57],[2840,'gulp',.76],
       [3230,'restaurant',.59],[3660,'gulp',.78],[4110,'shuffle',.52],[4480,'restaurant',.54]]
   },
   exit:{
-    duration:4950,cuts:[950,2170,3180],stills:[620,1590,2400,3730],eye:[.045,.33],
-    shots:[[1.16,1,-.09,-.14,.48,.53,0],[.72,.72,-.08,-.1,.94,1,.019],
-      [1.28,1.03,-.19,-.06,1.04,.51,-.025],[1.04,1.23,-.05,0,.47,.45,0]],
-    sounds:[[120,'exit',.54],[610,'shuffle',.68],[920,'exit',.94],[1300,'shuffle',.44],
-      [1860,'exit',.71],[2210,'gulp',.89],[2650,'exit',.95],[2860,'gulp',.56],[3180,'exit',.92],[3680,'shuffle',.42]]
+    duration:4950,cuts:[900,1950,2990],stills:[680,1540,2530,3670],
+    hits:[1030,1720,2320,2740,3330,3520],
+    sounds:[[150,'exit',.53],[640,'strain',.48],[1030,'wrench',.51,-.19],
+      [1520,'strain',.62],[1720,'wrench',.64,.15],[2090,'strain',.77],[2320,'exit',.66],
+      [2640,'rake',.71],[2740,'slam',.96],[3330,'shuffle',.85,-.66],
+      [3520,'walkLeft',.94,.61],[4100,'exit',.56]]
   }
 };
-// A high, fixed surveillance camera in the current room. Pick an unobstructed
-// reverse shot, including for attacks right next to a wall or in a dead end.
-function surveillancePlate(w,h,eye) {
-  const frame=makeSurface(w,h);
-  const x=player.x,y=player.y;
-  let cam=null;
-  for(let r=2.55;r>.15&&!cam;r-=.24) {
-    for(let i=0;i<16;i++) {
-      const a=player.a+Math.PI*(.5+i/8);
-      const cx=x+Math.cos(a)*r,cy=y+Math.sin(a)*r;
-      if(!clearLine(level.grid,x,y,cx,cy))continue;
-      cam={x:cx,y:cy,a:a+Math.PI};
-      break;
-    }
-  }
-  view.draw(cam||player,null,clock,...eye);
-  frame.filter='saturate(.38) contrast(1.11) brightness(.82)';
-  frame.drawImage(view.canvas,0,0,w,h);
-  frame.filter='none';
-  const shade=frame.createRadialGradient(w*.5,h*.54,h*.15,w*.5,h*.51,Math.max(w*.64,h*.59));
-  shade.addColorStop(0,'#151b0e05');
-  shade.addColorStop(1,'#030704ed');
-  frame.fillStyle=shade;frame.fillRect(0,0,w,h);
-  return frame.canvas;
-}
 
-function createLastFeed(kind,reduced) {
+function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
   const screen=byId('encounter'),out=screen.getContext('2d',{alpha:false});
-  let w,h,scale,plate;
-  const cue=feedCues[kind];
-  const actor=spriteLayer(604,615),ink=actor.ink;
+  const cue=feedCues[kind], overhead=angle==='cctv', fallen=angle==='floor';
+  const front=angle==='front', side=angle==='side';
+  const actor=spriteLayer(874,516),ink=actor.ink,shadow=makeSurface(874,516);
+  const cameraHeight=overhead?.55:kind==='basement'?(side?.56:.59):front?.68:.64;
+  let w,h,scale,plate,footX,footY,shade;
   function resize() {
     const ratio=Math.min(devicePixelRatio||1,1360/Math.max(innerWidth,innerHeight));
-    w=screen.width=Math.round(innerWidth*ratio);
-    h=screen.height=Math.round(innerHeight*ratio);
-    scale=Math.min(h*.645,w*.67);
-    plate=surveillancePlate(w,h,cue.eye);
+    w=screen.width=Math.max(1,Math.round(innerWidth*ratio));
+    h=screen.height=Math.max(1,Math.round(innerHeight*ratio));
+    // The fallen lens is almost on its side. Frame the whole swing in
+    // camera coordinates before applying roll, including in portrait mode.
+    const span=fallen?h:w, rise=fallen?w:h;
+    const width=kind==='basement'?2.83:kind==='exit'?2.58:
+      kind==='restaurant'?(front?2.42:2.17):1.74;
+    scale=Math.min(rise*cameraHeight,span/width);
+    footX=scale*(kind==='basement'?0:kind==='exit'?(front?-.05:.085):
+      kind==='restaurant'?.36:front?.165:.312);
+    footY=scale*(overhead?.44:kind==='basement'?.60:kind==='library'?.435:.49);
+    plate=cameraPlate(angle,w,h,scale,footY);
+    const short=Math.min(w,h);
+    shade=out.createRadialGradient(w*.5,h*.49,short*.23,w*.5,h*.5,Math.hypot(w,h)*.54);
+    shade.addColorStop(0,'#05060400');shade.addColorStop(.64,'#03040329');
+    shade.addColorStop(1,overhead?'#000505ef':'#030403d4');
   }
   resize();
 
-  function paint(ms){
-    const shot=cue.cuts.reduce((n,at)=>n+Number(ms>=at),0);
-    const [z0,z1,x0,x1,y0,y1,tilt]=cue.shots[shot];
-    const f=reduced?.5:ramp(ms,cue.cuts[shot-1]||0,cue.cuts[shot]||cue.duration);
-    const zoom=z0+(z1-z0)*f;
-    const limit=kind==='restaurant' ? [.54,.8,.92,.92][shot] : .92;
-    const size=Math.min(scale*zoom,w*limit);
-    const x=w*.5-size*(x0+(x1-x0)*f);
-    const y=h*.5+size*(y0+(y1-y0)*f);
-    const roll=reduced?0:tilt*(1-f*.65);
-    const kick=kind==='exit' && !reduced && ms>2690 && ms<3000 ?
-      h*.015*Math.sin(ms*.08)*Math.exp((2690-ms)/134) : 0;
+  function paint(ms) {
+    const t=ms/cue.duration;
+    const jolt=reduced?0:cue.hits.reduce((v,hit)=>ms>=hit?Math.max(v,Math.exp((hit-ms)/113)):v,0);
+    const shake=Math.sin(ms*.087)*jolt;
+    // A ceiling mount stays bolted down. The handheld falls, bounces and
+    // settles on its side. The two clean shots use different tracking paths.
+    const drop=fallen&&!reduced?1-ramp(ms,80,540):0;
+    const bounce=fallen&&!reduced && ms>=540?Math.exp((540-ms)/170)*Math.sin((ms-540)*.038):0;
+    const roll=fallen?-1.489+drop*1.26+bounce*.12+shake*.007:
+      overhead?0:shake*(front?.011:.006);
+    const zoom=reduced||overhead?1:fallen?1+.14*drop:
+      front?1+.075*ramp(t,.12,.72)+jolt*.014:1.047-.045*ramp(t,.32,.91);
+    const pan=side&&!reduced?scale*.045*Math.sin(5.2*t-.8):0;
+    const kick=overhead?0:scale*(shake*.014+bounce*.088);
     out.save();
-    // Clamp the plate to its safe overscan on both narrow and wide displays.
-    // The character can travel farther than the tracking camera.
-    const crop=Math.max(1.14,zoom),abs=Math.abs(Math.sin(roll));
-    const padX=Math.max(0,.5*(w*(crop-1)-abs*h)-3);
-    const padY=Math.max(0,.5*(h*(crop-1)-abs*w)-3);
-    const panX=Math.max(-padX,Math.min(padX,x-.5*w));
-    const panY=Math.max(-padY,Math.min(padY,y-.5*h-crop*.5*scale+kick));
-    out.translate(w*.5,h*.5);out.rotate(roll);
-    out.drawImage(plate,panX-w*.5*crop,panY-h*.5*crop,w*crop,h*crop);
-    out.restore();
-    out.save();
-    out.translate(x,y+kick);out.rotate(roll);
-    shadowAt(out,0,0,size*.58,size*.058,.88);
-    if(kind==='restaurant' && shot<=1)shadowAt(out,-size*.51,0,size*.57,size*.055,.8);
-    ink.clearRect(0,0,ink.canvas.width,ink.canvas.height);
+    out.translate(w/2+pan,h/2+kick);
+    out.rotate(roll);out.scale(zoom,zoom);
+    const e=plate.extent;
+    out.drawImage(plate.image,-e/2,-e/2,e,e);
+    if(kind==='exit' && ms>2300) {
+      // Backlight the silhouettes against the room as the power falters.
+      const rim=out.createRadialGradient(0,0,scale*.15,0,0,scale*1.44);
+      rim.addColorStop(0,'#e5dbb3');rim.addColorStop(.56,'#d6c99fba');rim.addColorStop(1,'#dfd6bc00');
+      out.globalAlpha=ramp(ms,2300,2500)*.56;
+      out.fillStyle=rim;out.fillRect(-e/2,-e/2,e,e);
+      out.globalAlpha=1;
+    }
+    out.translate(footX,footY-drop*scale*.14);
+    ink.clearRect(0,0,874,516);
     ink.save();
-    ink.translate(345,565);ink.scale(273,273);
-    drawSwallow(ink,kind,ms,reduced);
+    ink.translate(437,449);ink.scale(257,257);
+    drawSwallow(ink,kind,ms,reduced,angle);
     ink.restore();
-    developSprite(actor,.044);
-    out.imageSmoothingEnabled=false;
-    out.drawImage(ink.canvas,-345*size/273,-565*size/273,ink.canvas.width*size/273,ink.canvas.height*size/273);
+    developSprite(actor,overhead?.055:.018);
+    const unit=scale/257;
+    const drawLayer=src=>out.drawImage(src,-437*unit,-449*unit,874*unit,516*unit);
+    // Cast a moving silhouette on the floor, including the player's
+    // separate limbs. Do not read back pixels (also works under file://).
+    shadow.clearRect(0,0,874,516);
+    shadow.drawImage(ink.canvas,0,0);
+    shadow.globalCompositeOperation='source-in';
+    shadow.fillStyle='#030401';shadow.fillRect(0,0,874,516);
+    shadow.globalCompositeOperation='source-over';
+    out.save();
+    out.transform(1,.016,overhead?-.43:.27,overhead?.48:fallen?.056:.17,0,0);
+    out.globalAlpha=overhead?.59:.51;
+    drawLayer(shadow.canvas);
     out.restore();
-    out.fillStyle='#2a494020';out.fillRect(0,0,w,h);
-    out.fillStyle='#02050438';
-    for(let row=1;row<h;row+=3)out.fillRect(0,row,w,1);
-    const tick=reduced?0:Math.floor(ms/56);
-    const loss=cue.cuts.some(at=>Math.abs(ms-at)<55);
-    out.globalAlpha=loss&&!reduced?.18:.058;
+    shadowAt(out,0,0,scale*.68,scale*(overhead?.16:.077),.84);
+    out.imageSmoothingEnabled=false;
+    if(overhead)out.transform(1,0,-.081,.84,0,0);
+    drawLayer(ink.canvas);
+    out.restore();
+
+    const tick=reduced?0:Math.floor(ms/52);
+    out.fillStyle=shade;out.fillRect(0,0,w,h);
+    if(overhead||fallen){
+      out.fillStyle=overhead?'#44665433':'#86623b1c';out.fillRect(0,0,w,h);
+      out.fillStyle=overhead?'#02080448':'#03050527';
+      for(let row=1;row<h;row+=3)out.fillRect(0,row,w,1);
+      if(!reduced && jolt>.58) {
+        const row=tick*47%(h*.85);
+        out.drawImage(screen,0,row,w,h*.054,w*.021*shake,row,w,h*.054);
+      }
+    }
+    out.globalAlpha=(overhead?.083:fallen?.072:.034)+jolt*.044;
     out.drawImage(byId('grain'),-(tick*37%147),-(tick*19%91),w+150,h+100);
     out.globalAlpha=1;
-    if(!reduced&&loss) {
-      const row=(tick*41)%(h*.76);
-      out.drawImage(screen,0,row,w,h*.12,w*.05,row,w,h*.12);
+    if(overhead||fallen) recorderOverlay(out,w,h,ms,fallen);
+    if(side) {
+      const border=Math.min(h*.071,w*.041);
+      out.fillStyle='#030303';out.fillRect(0,0,w,border);out.fillRect(0,h-border,w,border);
     }
-    const border=Math.round(Math.min(w,h)*.061),px=Math.max(13,Math.round(border*.45));
-    out.fillStyle='#060907';out.fillRect(0,0,w,border);out.fillRect(0,h-border,w,border);
-    out.font='bold '+px+'px monospace';
-    out.textBaseline='middle';
-    out.shadowColor='#000';out.shadowBlur=3;
-    const inset=Math.max(px,border*.74), line=border+px*1.7;
-    out.fillStyle='#d8e4d9';out.textAlign='left';
-    out.fillText('CAM '+level.code,inset,line);
-    out.textAlign='right';
-    out.fillText('REC',w-inset,line);
-    out.fillStyle='#eb4833';out.beginPath();out.arc(w-inset-2.65*px,line,.33*px,0,Math.PI*2);out.fill();
-    out.fillStyle='#dbded9';out.textAlign='left';
-    const digits=n=>String(Math.floor(n)).padStart(2,'0');
-    out.fillText('00:00:'+digits(ms/1000)+':'+digits(ms%1000*.024),inset,h-border-1.62*px);
-    out.shadowBlur=0;
-    out.fillStyle='rgba(0,0,0,'+Math.max(1-ramp(ms,0,164),ramp(ms,cue.duration-425,cue.duration-20))+')';
+    // The pull is seen in silhouette. Cut the signal before separation
+    // and let it return only once the two shapes are already apart.
+    const outage=kind==='exit'?ramp(ms,2560,2660)*(1-ramp(ms,2820,2970)):0;
+    const fade=Math.max(outage,1-ramp(ms,0,150),ramp(ms,cue.duration-420,cue.duration-20));
+    out.fillStyle='rgba(1,2,2,'+fade+')';
     out.fillRect(0,0,w,h);
   }
-  return {paint,resize,duration:cue.duration};
+  return {paint,resize,duration:cue.duration,angle};
+}
+
+function recorderOverlay(ctx,w,h,ms,fallen) {
+  const px=Math.max(12,Math.round(Math.min(w,h)*.027));
+  const digits=n=>String(Math.floor(n)).padStart(2,'0');
+  const time='00:00:'+digits(ms/1000)+':'+digits(ms%1000*.024);
+  const inset=px*1.6;
+  ctx.save();
+  ctx.font='bold '+px+'px monospace';
+  ctx.textBaseline='middle';ctx.shadowColor='#000';ctx.shadowBlur=3;
+  ctx.fillStyle=fallen?'#fff4dd':'#d2e7d9';ctx.strokeStyle=ctx.fillStyle;
+  ctx.lineWidth=Math.max(1,px*.105);
+  ctx.fillText(fallen?'SP  '+time:'CAM '+level.code+'  /  CH 04',inset,inset);
+  ctx.textAlign='right';ctx.fillText('REC',w-inset,inset);
+  if(fallen){
+    ctx.strokeRect(inset,h-inset-px,px*2,px);
+    ctx.fillRect(inset+px*.16,h-inset-px*.86,px*.45,px*.72);
+    ctx.fillRect(inset+px*2,h-inset-px*.73,px*.19,px*.46);
+    for(const sx of [-1,1])for(const sy of [-1,1]){
+      ctx.save();ctx.translate(w*.5+sx*w*.103,h*.5+sy*h*.106);ctx.scale(sx,sy);
+      ctx.globalAlpha=.46;ctx.beginPath();ctx.moveTo(-px,0);ctx.lineTo(0,0);
+      ctx.lineTo(0,-px);ctx.stroke();ctx.restore();
+    }
+  }else{
+    ctx.textAlign='left';ctx.fillText(time,inset,h-inset);
+  }
+  ctx.fillStyle='#ea5039';ctx.beginPath();ctx.arc(w-inset-2.57*px,inset,.31*px,0,Math.PI*2);ctx.fill();
+  ctx.restore();
 }
 
 function playLastFeed(room,onEnd) {
@@ -161,8 +193,9 @@ function playLastFeed(room,onEnd) {
     const ms=performance.now()-start;
     if(ms>=film.duration&&!document.hidden) {finish();return;}
     if(!document.hidden&&ms-last>=1000/25) {
-      for(const [at,sound,volume] of feedCues[kind].sounds) {
-        if(last<at&&ms>=at)audio.playFootstep(sound,-.06,volume);
+      if(film.angle==='floor' && !reducedMotion.matches && last<540 && ms>=540)audio.playFootstep('drop',-.26,.62);
+      for(const [at,sound,volume,pan=0] of feedCues[kind].sounds) {
+        if(last<at&&ms>=at)audio.playFootstep(sound,pan,volume);
       }
       film.paint(ms);
       last=ms;

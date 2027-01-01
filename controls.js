@@ -45,9 +45,9 @@ for(const dialog of [help,atlas,puzzleDialog]) {
     const resumeKey=pausedBreath;
     releaseControls();
     if(!canExplore())return;
-    if(enemy.peek){
+    if(shelter){
       if(resumeKey)held.add('Space');
-      else shelter.resume=.65;
+      else if(enemy.peek)shelter.resume=.65;
     }
     stage.focus({preventScroll:true});
   });
@@ -73,7 +73,7 @@ document.addEventListener('keydown',e=>{
   }
   if(e.code==='Space'&&shelter){
     e.preventDefault();
-    if(!e.repeat&&enemy.peek)held.add('Space');
+    if(!e.repeat)held.add('Space');
     return;
   }
   if(e.repeat)return;
@@ -91,7 +91,7 @@ function holdingBreath() {
 }
 breathButton.oncontextmenu=e=>e.preventDefault();
 breathButton.onpointerdown=e=>{
-  if(!canExplore()||!enemy.peek||breathPointer!==null||e.button!==0)return;
+  if(!canExplore()||!shelter||breathPointer!==null||e.button!==0)return;
   e.preventDefault();
   breathPointer=e.pointerId;
   breathButton.setPointerCapture(e.pointerId);

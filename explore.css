@@ -96,30 +96,41 @@ footer button:hover {color:var(--amber)}
   .atlas-bottom,.atlas-bottom b {font-size:11px}
 }
 
-/* The same control is a key prompt and a large, stationary touch target. */
+/* Keep the touch target stationary while the danger cue and air change. */
+.concealed #prompt {bottom:calc(9% + var(--edge) + 82px)}
 .concealed.checking #prompt {display:none}
 #breath {
-  --signal: #ffce7e;
+  --signal:#ebe6cc;--air:#b3dfd2;
   position:absolute;z-index:3;bottom:calc(9% + var(--edge));left:50%;transform:translateX(-50%);
-  width:clamp(240px,32vmin,295px);height:clamp(55px,7.7vmin,66px);
+  width:clamp(295px,42vmin,350px);height:clamp(61px,8.2vmin,72px);
   display:flex;align-items:center;justify-content:center;gap:11px;
-  border:1px solid color-mix(in srgb,var(--signal) 50%,transparent);
-  background:linear-gradient(0deg,#15140ff5,#080804e6);
-  box-shadow:0 4px 24px #000c;color:#fff3d9;
-  font-size:clamp(14px,2vmin,17px);font-weight:650;
+  padding:0 17px 7px;
+  border:1px solid color-mix(in srgb,var(--signal) 48%,transparent);
+  background:linear-gradient(0deg,#14140ffc,#080804ec);
+  box-shadow:0 4px 24px #000c;color:var(--signal);
+  font-size:clamp(14px,1.9vmin,17px);font-weight:650;white-space:nowrap;
   touch-action:none;-webkit-touch-callout:none;user-select:none;
 }
-#breath svg {color:var(--signal);width:25px;height:25px}
-#breath kbd {font:700 12px var(--mono);border:1px solid var(--signal);padding:4px 6px;color:var(--signal)}
-#breath i {position:absolute;inset:auto 0 0;height:3px;transform-origin:left;background:var(--signal)}
-#breath[aria-pressed=true] {--signal:#bce1de}
-#breath[aria-pressed=true] kbd {background:var(--signal);color:#142526}
-#breath[data-state=hold][aria-pressed=false],#breath[data-state=caught] {--signal:#ff6a51}
-#breath[data-state=retreat] {--signal:#d1d5ac}
-#breath:is([data-state=retreat],[data-state=caught]) :is(kbd,i) {display:none}
+#breath svg {width:22px;height:22px;flex-shrink:0}
+#breath kbd {font:700 11px var(--mono);border:1px solid var(--signal);padding:4px 5px}
+#breath b {font:700 14px var(--mono);color:var(--air);margin-left:auto}
+#breath::after,#breath i {content:"";position:absolute;inset:auto 15px 9px;height:4px;background:#fff2}
+#breath i {transform-origin:left;background:var(--air)}
+#breath em {display:none;position:absolute;inset:0 0 auto;height:3px;transform-origin:center;background:#efce8f}
+#breath[data-state=wait] em {display:block}
+#breath[data-state=idle]:not([aria-pressed=true]) {opacity:.72}
+#breath[data-state=wait] {--signal:#f4d594}
+#breath[data-state=hold] {--signal:#ffcf77;box-shadow:0 4px 20px #000c,inset 0 0 20px #bc812330}
+#breath[data-state=hold][aria-pressed=true] {--signal:#bce1de}
+#breath[aria-pressed=true] kbd {background:var(--signal);color:#132022}
+#breath.low {--air:#ff9169}
+#breath:is([data-state=empty],[data-state=caught]) {--signal:#ff8e65}
+#breath[data-state=retreat] {--signal:#cedaa9}
 @media(pointer:coarse),(max-width:640px){
-  #breath {width:min(205px,63vw);bottom:calc(var(--inset) + 68px);left:44%;font-size:14px;gap:7px}
+  #breath {width:min(228px,63vw);bottom:calc(var(--inset) + 68px);left:44%;font-size:14px;gap:7px;padding-inline:11px}
   #breath kbd {display:none}
+  #breath b {font-size:12px}
 }
-@media(max-width:418px) {#breath {left:37%;width:59vw}}
-@media(max-height:490px) {#breath {bottom:12%;height:46px}}
+@media(max-width:418px) {#breath {left:37%;width:60vw;font-size:13px}}
+@media(max-width:340px) {#breath svg {display:none}}
+@media(max-height:490px) {#breath {bottom:10%;height:49px}}

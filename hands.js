@@ -88,10 +88,6 @@ const drawPlayerHands=(()=>{
       c.fillStyle='#d6bda895';c.fillRect(-.53,-.53,1.08,1.52);
       c.restore();
     }
-    c.fillStyle='#490f09b0';
-    c.fill(new Path2D(side>0?
-      'M-15 -27L3 -18L-8 -21Z M-6 -25L12 -17L6 -21Z M4 -46l6 4-5 2Z':
-      'M-9 -45l4-2 3 5-4 2Z M8 -29L-7 -20L-3 -24Z M10 -24L-4 -16L6 -23Z'));
     return c.canvas;
   }
 

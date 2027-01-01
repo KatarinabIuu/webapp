@@ -185,13 +185,13 @@ function playEncounter(room,onEnd,pulled) {
       const escape=won?ramp(ending,0,620):0;
       const bite=won?0:ramp(ending,0,510);
       const pulse=reduced?0:1-ramp(ms-tapAt,0,175);
-      const blood=(.15*ramp(ms,130,openAt)+.65*(1-remaining**1.4)+.20*bite)*(1-escape);
+      const darkness=(.15*ramp(ms,130,openAt)+.65*(1-remaining**1.4)+.20*bite)*(1-escape);
       if(last<1600&&ms>=1600&&!won)audio.playFootstep(profile.kind,.12,.74);
       if(last<2860&&ms>=2860&&!won&&ms<deadline)audio.playFootstep(profile.kind,-.17,.88);
       if(last<Math.min(winAt,deadline)&&ending>=0)audio.playFootstep(profile.kind,0,won?.7:1);
       if(count && last<tapAt && tapAt>-1 && count%3===1)audio.playFootstep('shuffle',count%2?.2:-.2,.48);
       camera.frame({ms,pulse,count,escape,bite});
-      struggle.draw({ms,blood,count,needed,remaining,status,pulse,reduced});
+      struggle.draw({ms,darkness,count,needed,remaining,status,pulse,reduced});
       if(status==='lost'){
         if(last<deadline && gameState.livesLost+1>=gameState.maxStrikes)drawSwallow.warm(profile.kind);
         layer.style.setProperty('--blackout',ramp(ending,510,915));
