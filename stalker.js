@@ -63,7 +63,7 @@ class Stalker {
   reset() {
     this.active = this.visible = this.caught = false;
     this.mode = 'idle';
-    this.x = this.y = this.a = this.travel = this.strideTravel = 0;
+    this.x = this.y = this.a = this.travel = this.strideTravel = this.strideWeight = 0;
     this.facing = this.headFacing = this.reaction = 0;
     this.memory = this.listen = this.scan = this.rush = 0;
     this.goal = this.investigate = -1;

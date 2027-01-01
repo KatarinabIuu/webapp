@@ -1,6 +1,8 @@
 // Each ground contact layers a short surface sound over the monster's low thud.
 // Columns: existing effect, source offset (s), playback rate, output length (s), gain.
 const stepLayers = {
+  brace:      [['nttWalking',2.09,1.18,.29,.47],['walking',.127,.84,.21,.56],['grit',0,1.34,.135,.27]],
+  unbrace:    [['walking',.67,.73,.27,.71],['pageFlip',.638,.68,.28,.46],['grit',.065,.84,.32,.22]],
   slam:       [['nttWalking',2.07,.81,.46,.68],['door',.065,.73,.32,.43]],
   rake:       [['pageFlip',.52,1.45,.22,.51],['walking',.12,1.75,.12,.24]],
   strain:     [['door',.16,.52,.54,.44],['pageFlip',.58,.45,.37,.35]],
@@ -27,6 +29,8 @@ class SoundEngine {
     this.effects = new Set();
     this.screams = {};
     this.stepBuffers = {};
+    this.finalSounds = {};
+    this.finalTrack = null;
     this.stepSources = new Set();
     this.relayUntil = 0;
     this.activeJumpscareAudio = null;
@@ -80,6 +84,7 @@ class SoundEngine {
     }
     this.init();
     this.primeFootsteps();
+    this.primeFinals();
     if (!this.ctx || this.bgmNodes.length > 0) return;
     if (this.ctx.state === 'suspended') this.ctx.resume();
 
@@ -113,13 +118,38 @@ class SoundEngine {
     // Only the roaming creature gives chase cues in exploration mode.
   }
 
+  // A short heel scrape. Leave the direction-bearing transient in Web
+  // Audio even when local files must play through unpanned media elements.
+  makeScuff() {
+    const rate=this.ctx.sampleRate;
+    const buffer=this.ctx.createBuffer(1,Math.ceil(rate*.36),rate);
+    const data=buffer.getChannelData(0);
+    let seed=8401,rough=0,low=0;
+    const midCut=1-Math.exp(-2*Math.PI*1010/rate);
+    const lowCut=1-Math.exp(-2*Math.PI*241/rate);
+    for(let i=0;i<data.length;i++) {
+      const t=i/rate;
+      seed=Math.imul(seed,16807)>>>0;
+      rough+=midCut*(seed/2147483648-1-rough);
+      low+=lowCut*(rough-low);
+      const heel=Math.exp(-t*43);
+      const drag=Math.sin(Math.PI*t/.36)**2*(.72+.28*Math.cos(87*t));
+      data[i]=Math.tanh(low*5.9*heel+(rough-low)*(.95*heel+1.15*drag));
+    }
+    return buffer;
+  }
+
   primeFootsteps() {
     // Opening index.html directly blocks fetch for local files. Use media elements there.
     if (this.stepsPrimed) return;
     this.stepsPrimed = true;
-    this.localSteps = !this.ctx || location.protocol === 'file:';
+    this.localSteps = !this.ctx || (location.protocol === 'file:' && !this.sfxPaths.walking.startsWith('data:'));
     const names = new Set(Object.values(stepLayers).flat().map(([key]) => key));
     for (const key of names) {
+      if(key==='grit') {
+        if(this.ctx)this.stepBuffers[key]=this.makeScuff();
+        continue;
+      }
       const path = this.sfxPaths[key];
       if (this.localSteps) {
         // Keep two decoded players per surface so adjacent strikes can overlap.
@@ -135,6 +165,62 @@ class SoundEngine {
     }
   }
 
+  // The creature, cloth and impact recordings are mixed to the same
+  // millisecond marks as the four attacks. Each track runs independently
+  // of the frame rate. Preload before the chase to avoid a late first hit.
+  primeFinals() {
+    if(this.finalsPrimed)return;
+    this.finalsPrimed=true;
+    for(const kind of ['basement','library','restaurant','exit']) {
+      const url=this.sfxPaths['final_'+kind]||'./effects/'+kind+'.mp3';
+      const sound=this.finalSounds[kind]={url};
+      const media=()=>{sound.media=new Audio(url);sound.media.preload='auto';};
+      if(!this.ctx || (location.protocol==='file:' && !url.startsWith('data:')))media();
+      else fetch(url).then(res=>{
+        if(!res.ok)throw Error(res.statusText);
+        return res.arrayBuffer();
+      }).then(data=>this.ctx.decodeAudioData(data))
+        .then(buffer=>{sound.buffer=buffer;}).catch(media);
+    }
+  }
+
+  playFinal(kind,ms=0) {
+    this.stopFinal();
+    this.primeFinals();
+    const sound=this.finalSounds[kind],offset=Math.max(0,ms*.001);
+    if(!sound || document.hidden)return;
+    const volume=({basement:.64,library:.54,restaurant:.48,exit:.46})[kind];
+    if(sound.buffer && this.ctx.state!=='closed') {
+      if(offset>=sound.buffer.duration)return;
+      const source=this.ctx.createBufferSource(),gain=this.ctx.createGain(),t=this.ctx.currentTime;
+      source.buffer=sound.buffer;
+      gain.gain.setValueAtTime(0,t);
+      gain.gain.linearRampToValueAtTime(volume,t+.009);
+      source.connect(gain).connect(this.masterGain);
+      source.start(t,offset);
+      this.finalTrack={source,gain};
+    } else {
+      const media=sound.media??=new Audio(sound.url);
+      media.currentTime=offset;
+      this.play(media,volume);
+      this.finalTrack={media};
+    }
+  }
+
+  stopFinal() {
+    if(!this.finalTrack)return;
+    const {source,gain,media}=this.finalTrack;
+    this.finalTrack=null;
+    if(media) {
+      media.pause();this.effects.delete(media);
+    } else {
+      const t=this.ctx.currentTime;
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setTargetAtTime(0,t,.004);
+      source.stop(t+.024);
+    }
+  }
+
   playPlayerStep(run) {
     this.stepLeft=!this.stepLeft;
     this.playFootstep(this.stepLeft?'walkLeft':'walkRight',this.stepLeft?-.11:.11,run?.9:.54);
@@ -146,7 +232,7 @@ class SoundEngine {
       const sample = this.stepBuffers[key];
       if (!sample) continue;
       const volume = level * Math.min(1, intensity);
-      if (this.localSteps) {
+      if (Array.isArray(sample)) {
         const media = sample.find(track => !this.effects.has(track));
         if (!media || media.error) continue;
         clearTimeout(media.stepEnd);
@@ -202,6 +288,7 @@ class SoundEngine {
   }
 
   resetEffects() {
+    this.stopFinal();
     this.stopSad();
     this.stopJumpscare();
     for (const effect of this.effects) {

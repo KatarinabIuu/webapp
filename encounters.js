@@ -49,7 +49,7 @@ function createEncounterFrame(room,reduced,pulled) {
     span=Math.min(w*1.28,h);
     // Keep nearby eyes and fingers readable, with the same hard pixel edges
     // as the exploring sprite. The camera, backdrop and grain keep full size.
-    const grid=Math.min(1,342/span);
+    const grid=Math.min(1,216/span);
     portrait=spriteLayer(Math.round(w*grid),Math.round(h*grid));
     vignette=ctx.createRadialGradient(w/2,h*.46,span*.16,w/2,h*.46,span*.84);
     vignette.addColorStop(0,'#02000000');vignette.addColorStop(.67,'#0f050275');vignette.addColorStop(1,'#050101fa');
@@ -126,11 +126,6 @@ function createEncounterFrame(room,reduced,pulled) {
     if(pulling)drawHideInterior(ctx,pulled,1-out,clock+ms/1000,reduced);
     wash(vignette,(pulling?.36:.87)*(1-escape));
     if(!reduced) {
-      if(jolt>.55)for(let i=0;i<4;i++){
-        const row=Math.floor(h*(.47+.41*Math.sin(i*61+Math.floor(ms/42))));
-        const band=Math.ceil(h*(i===0?.027:.009));
-        ctx.drawImage(canvas,0,row,w,band,Math.sin(ms*.02+i*4)*jolt*w*.039,row,w,band);
-      }
       ctx.globalAlpha=.055+.064*jolt;
       ctx.drawImage(noise,-Math.abs(ms)%60,-Math.abs(ms)%40,w+60,h+40);ctx.globalAlpha=1;
     }

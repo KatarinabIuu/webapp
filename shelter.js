@@ -2,6 +2,20 @@
 // changes. The pursuer can be heard and seen through the opening in real time.
 let shelter=null;
 
+// One actual inspection per tab. A quiet hide, or getting pulled out
+// because the creature saw the entry, must not spend the tutorial.
+const firstLook=(()=>{
+  const key='the-rooms.breath.v1';
+  let seen=false;
+  try {seen=sessionStorage.getItem(key)==='1';} catch {}
+  return ()=>{
+    if(seen)return false;
+    seen=true;
+    try {sessionStorage.setItem(key,'1');} catch {}
+    return true;
+  };
+})();
+
 function enterShelter(spot) {
   if(shelter || !canExplore())return;
   if(!clearLine(level.grid,player.x,player.y,spot.cx,spot.cy)) {
@@ -54,7 +68,7 @@ function drawShelter() {
   const p=enemy.peek || shelter.alarm;
   const sway=reduced||holdingBreath()?0:.003*Math.sin(age*3.3);
   const kind=encounters[roomMonsters[level.id]].kind;
-  const close=p && p.lean>.32 && gripCell(kind,2);
+  const close=p && inspectionLean(p)>.32 && gripCell(kind,2);
   view.draw(player,close?null:enemy,clock,sway,desk?.5-.325*depth:.5);
   if(p)drawInspection(view.ctx,kind,desk,p,player.a-yaw,clock,reduced);
   drawHideInterior(view.ctx,spot.kind,depth,clock,reduced);
@@ -75,10 +89,12 @@ function stepShelter(dt) {
     return false;
   }
   shelter.resume=0;
-  const wasGasping=h.gasp>0, wasReady=p && p.phase==='warn' && p.remaining>breathCue;
+  const wasGasping=h.gasp>0, wasWatching=p?.phase==='hold';
+  const beforePlant=p?.phase==='warn' && p.remaining>breathCue;
   const pulled=enemy.updateHidden(dt,pressed);
   if(!wasGasping && h.gasp>0)audio.playBreath(true);
   if(!p && enemy.peek) {
+    enemy.peek.guide=firstLook();
     audio.playFootstep(shelter.spot.kind==='hideLocker'?'latch':'shuffle',-.25,enemy.peek.returning?.73:.45);
     shelter.pulse=0;
     shelter.released=false;
@@ -86,7 +102,15 @@ function stepShelter(dt) {
     shelter.alarm={...p,phase:'caught',time:clock};
     audio.playFootstep('wrench',0,.57);
   }
-  if(wasReady && p.remaining<=breathCue)audio.playFootstep('shuffle',0,.57);
+  // These sounds belong to the approaching foot and the retreating
+  // weight shift, not to the player's input. They play once per motion.
+  if(p && p===enemy.peek) {
+    const pan=(p.returning?1:-1)*(level.id==='restaurant'?-1:1)*.32;
+    if(beforePlant && (p.remaining<=breathCue || p.phase==='hold')) {
+      audio.playFootstep('brace',pan,.85);
+    }
+    if(wasWatching && p.phase==='retreat')audio.playFootstep('unbrace',-pan,.74);
+  }
   if(enemy.peek && enemy.peek.phase!=='retreat') {
     if(enemy.peek.age>=shelter.pulse) {
       audio.playPulse();
@@ -103,17 +127,17 @@ function showBreath(p) {
   const btn=byId('breath');
   const hide=!shelter || (enemy.mode==='extract'&&!p);
   btn.hidden=hide;
-  playArea.classList.toggle('checking',!!p);
+  const guided=!!p?.guide;
   if(hide)return;
   const {air,gasp}=enemy.hiding;
   const pressed=holdingBreath();
-  const ready=p?.phase==='warn' && p.remaining>breathCue;
+  const ready=guided && p.phase==='warn' && p.remaining>breathCue;
   const phase=p?.phase==='caught'?'caught':gasp>0||!air?'empty':
-    p?.phase==='retreat'?'retreat':ready?'wait':p?'hold':'idle';
+    !guided?'idle':p.phase==='retreat'?'retreat':ready?'wait':'hold';
   const label=({
-    caught:'들켰다',empty:'손 떼고 숨 쉬기',retreat:'숨을 내쉬세요',
+    caught:'들켰다',empty:guided?'손 떼고 숨 쉬기':'숨 고갈',retreat:'숨을 내쉬세요',
     wait:pressed?'너무 일러요':'기다리세요',hold:pressed?'숨 참는 중':'지금 꾹 누르기',
-    idle:pressed?'숨 참는 중':air<breathLimit?'숨 고르는 중':'숨 참기'
+    idle:pressed?'숨 참는 중':'숨 참기'
   })[phase];
   const text=btn.querySelector('span'), time=btn.querySelector('b');
   if(text.textContent!==label)text.textContent=label;
@@ -122,7 +146,7 @@ function showBreath(p) {
   if(btn.dataset.state!==phase)btn.dataset.state=phase;
   if(btn.getAttribute('aria-pressed')!==String(pressed))btn.setAttribute('aria-pressed',String(pressed));
   // Only the approach counts down. The duration of the stare stays unknown.
-  if(ready)btn.querySelector('em').style.transform='scaleX('+((p.remaining-breathCue)/(p.warn-breathCue))+')';
+  btn.querySelector('em').style.transform=ready?'scaleX('+((p.remaining-breathCue)/(p.warn-breathCue))+')':'';
   btn.lastElementChild.style.transform='scaleX('+clamp01(air/breathLimit)+')';
   btn.classList.toggle('low',air<.65);
 }

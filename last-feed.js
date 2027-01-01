@@ -37,7 +37,8 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
   const screen=byId('encounter'),out=screen.getContext('2d',{alpha:false});
   const cue=feedCues[kind], overhead=angle==='cctv', fallen=angle==='floor';
   const front=angle==='front', side=angle==='side';
-  const actor=spriteLayer(874,516),ink=actor.ink,shadow=makeSurface(874,516);
+  const texels=145,pivotX=texels*2,pivotY=237;
+  const actor=spriteLayer(2*pivotX,340),ink=actor.ink,shadow=makeSurface(2*pivotX,340);
   const cameraHeight=overhead?.55:kind==='basement'?(side?.56:.59):front?.68:.64;
   let w,h,scale,plate,footX,footY,shade;
   function resize() {
@@ -52,7 +53,7 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
     scale=Math.min(rise*cameraHeight,span/width);
     footX=scale*(kind==='basement'?0:kind==='exit'?(front?-.05:.085):
       kind==='restaurant'?.36:front?.165:.312);
-    footY=scale*(overhead?.44:kind==='basement'?.60:kind==='library'?.435:.49);
+    footY=scale*(overhead?.44:kind==='basement'?.532:kind==='library'?.435:.49);
     plate=cameraPlate(angle,w,h,scale,footY);
     const short=Math.min(w,h);
     shade=out.createRadialGradient(w*.5,h*.49,short*.23,w*.5,h*.5,Math.hypot(w,h)*.54);
@@ -63,18 +64,27 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
 
   function paint(ms) {
     const t=ms/cue.duration;
-    const jolt=reduced?0:cue.hits.reduce((v,hit)=>ms>=hit?Math.max(v,Math.exp((hit-ms)/113)):v,0);
-    const shake=Math.sin(ms*.087)*jolt;
+    let hit=-1;
+    if(!reduced)while(ms>=cue.hits[hit+1])hit++;
+    const age=hit<0?Infinity:ms-cue.hits[hit];
+    const jolt=Math.exp(-age/113);
+    const shake=jolt?Math.sin(age*.079+1.06)*jolt:0;
+    const direction=(hit%2?1:-1)*(kind==='library'?-1:1);
+    const recoil=jolt?direction*jolt*Math.cos(age*.034):0;
     // A ceiling mount stays bolted down. The handheld falls, bounces and
     // settles on its side. The two clean shots use different tracking paths.
     const drop=fallen&&!reduced?1-ramp(ms,80,540):0;
     const bounce=fallen&&!reduced && ms>=540?Math.exp((540-ms)/170)*Math.sin((ms-540)*.038):0;
-    const roll=fallen?-1.489+drop*1.26+bounce*.12+shake*.007:
-      overhead?0:shake*(front?.011:.006);
-    const zoom=reduced||overhead?1:fallen?1+.14*drop:
-      front?1+.075*ramp(t,.12,.72)+jolt*.014:1.047-.045*ramp(t,.32,.91);
-    const pan=side&&!reduced?scale*.045*Math.sin(5.2*t-.8):0;
-    const kick=overhead?0:scale*(shake*.014+bounce*.088);
+    // In portrait the lens has already started rolling when the shot
+    // opens. A wide horizontal start would crop the farthest hand.
+    const fallArc=.34+.92*ramp(w/h,.75,1.03);
+    const roll=fallen?-1.489+drop*fallArc+bounce*.12+shake*.007:
+      overhead?0:recoil*(front?.019:.009);
+    const zoom=reduced||overhead?1:fallen?1+(.028+.112*ramp(w/h,.75,1.15))*drop:
+      front?1+.068*ramp(t,.12,.72)+jolt*.035:1.047-.045*ramp(t,.32,.91)+jolt*.008;
+    const pan=side&&!reduced?scale*(.035*Math.sin(5.2*t-.8)+.014*recoil):
+      front?scale*(kind==='library'?.044:.022)*recoil:0;
+    const kick=overhead?0:scale*(shake*(front?.023:.014)+bounce*.088);
     out.save();
     out.translate(w/2+pan,h/2+kick);
     out.rotate(roll);out.scale(zoom,zoom);
@@ -89,20 +99,20 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
       out.globalAlpha=1;
     }
     out.translate(footX,footY-drop*scale*.14);
-    ink.clearRect(0,0,874,516);
+    ink.clearRect(0,0,2*pivotX,340);
     ink.save();
-    ink.translate(437,449);ink.scale(257,257);
+    ink.translate(pivotX,pivotY);ink.scale(texels,texels);
     drawSwallow(ink,kind,ms,reduced,angle);
     ink.restore();
     developSprite(actor,overhead?.055:.018);
-    const unit=scale/257;
-    const drawLayer=src=>out.drawImage(src,-437*unit,-449*unit,874*unit,516*unit);
+    const unit=scale/texels;
+    const drawLayer=src=>out.drawImage(src,-pivotX*unit,-pivotY*unit,2*pivotX*unit,340*unit);
     // Cast a moving silhouette on the floor, including the player's
     // separate limbs. Do not read back pixels (also works under file://).
-    shadow.clearRect(0,0,874,516);
+    shadow.clearRect(0,0,2*pivotX,340);
     shadow.drawImage(ink.canvas,0,0);
     shadow.globalCompositeOperation='source-in';
-    shadow.fillStyle='#030401';shadow.fillRect(0,0,874,516);
+    shadow.fillStyle='#030401';shadow.fillRect(0,0,2*pivotX,340);
     shadow.globalCompositeOperation='source-over';
     out.save();
     out.transform(1,.016,overhead?-.43:.27,overhead?.48:fallen?.056:.17,0,0);
@@ -111,7 +121,6 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
     out.restore();
     shadowAt(out,0,0,scale*.68,scale*(overhead?.16:.077),.84);
     out.imageSmoothingEnabled=false;
-    if(overhead)out.transform(1,0,-.081,.84,0,0);
     drawLayer(ink.canvas);
     out.restore();
 
@@ -121,10 +130,7 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
       out.fillStyle=overhead?'#44665433':'#86623b1c';out.fillRect(0,0,w,h);
       out.fillStyle=overhead?'#02080448':'#03050527';
       for(let row=1;row<h;row+=3)out.fillRect(0,row,w,1);
-      if(!reduced && jolt>.58) {
-        const row=tick*47%(h*.85);
-        out.drawImage(screen,0,row,w,h*.054,w*.021*shake,row,w,h*.054);
-      }
+
     }
     out.globalAlpha=(overhead?.083:fallen?.072:.034)+jolt*.044;
     out.drawImage(byId('grain'),-(tick*37%147),-(tick*19%91),w+150,h+100);
@@ -181,21 +187,23 @@ function playLastFeed(room,onEnd) {
   layer.classList.remove('hidden');
   skip.hidden=false;
   audio.duckAmbience();
+  audio.playFinal(kind);
   function finish(){
     cancelAnimationFrame(raf);
     controller.abort();
     skip.hidden=true;
     layer.classList.add('hidden');
+    audio.stopFinal();
     audio.duckAmbience(false);
     onEnd();
   }
   function animate(){
     const ms=performance.now()-start;
     if(ms>=film.duration&&!document.hidden) {finish();return;}
-    if(!document.hidden&&ms-last>=1000/25) {
+    if(!document.hidden&&ms-last>=1000/48) {
       if(film.angle==='floor' && !reducedMotion.matches && last<540 && ms>=540)audio.playFootstep('drop',-.26,.62);
       for(const [at,sound,volume,pan=0] of feedCues[kind].sounds) {
-        if(last<at&&ms>=at)audio.playFootstep(sound,pan,volume);
+        if(last<at&&ms>=at)audio.playFootstep(sound,pan,volume*.38);
       }
       film.paint(ms);
       last=ms;
@@ -209,8 +217,15 @@ function playLastFeed(room,onEnd) {
   },{signal});
   window.addEventListener('resize',film.resize,{signal});
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden)paused=performance.now();
-    else if(paused!=null){start+=performance.now()-paused;paused=null;}
+    if(document.hidden) {
+      paused=performance.now();
+      audio.stopFinal();
+    } else if(paused!=null) {
+      const ms=paused-start;
+      start+=performance.now()-paused;
+      paused=null;
+      if(ms<film.duration)audio.playFinal(kind,ms);
+    }
   },{signal});
   animate();
 }

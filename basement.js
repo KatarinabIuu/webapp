@@ -180,11 +180,11 @@ window.drawBasementCrawl = (() => {
     [199,-486,209,-410,736,.68],
     [91,287,146,259,651,.42]
   ];
-  function legs(phase,direction,reach,bob,rock,run,rush,thrust) {
+  function legs(phase,direction,reach,bob,rock,run,rush,thrust,weight) {
     const list=[], s=Math.sin(direction), c=Math.cos(direction);
     // The same longer stride used for footstep timing. Shortening stance
     // lets the legs gather under the body before they rake forwards again.
-    const length=1.08*1140/.689*(run ? 1.17+.31*rush : 1);
+    const length=1.08*1140/.689*(run ? 1.17+.31*rush : 1)*weight;
     const stance=.52-.112*run;
     function project(x,z,height){
       const depth=z*c-x*s;
@@ -195,7 +195,7 @@ window.drawBasementCrawl = (() => {
       const opposite=(i%2===0)===(side>0);
       const cycle=(phase+(opposite ? .5 : 0)+i*(.028-.012*run))%1;
       const swing=clamp01((cycle-stance)/(1-stance));
-      const lift=Math.sin(Math.PI*swing);
+      const lift=Math.sin(Math.PI*swing)*weight;
       const stride=length*(stance*.5-cycle+swing*swing*(3-2*swing));
       const grab=i===0 ? ramp(reach,side<0 ? .075 : .14,side<0 ? .96 : 1) : 0;
       const spread=fx*(1+run*.146);
@@ -209,7 +209,7 @@ window.drawBasementCrawl = (() => {
     return list.sort((a,b)=>a.depth-b.depth);
   }
 
-  return function drawBasementCrawl(ctx,sprite,phase,lunge,direction=0,headTurn=direction,run=0,rush=0) {
+  return function drawBasementCrawl(ctx,sprite,phase,lunge,direction=0,headTurn=direction,run=0,rush=0,action=null,weight=1) {
     if(!sprite.naturalWidth) return;
     const parts=separate(sprite);
     const reach=clamp01(lunge),t=phase*tau;
@@ -217,11 +217,11 @@ window.drawBasementCrawl = (() => {
     // throw the shell out ahead of the abdomen. The eyes track the player.
     const drive=Math.sin(2*t-.27);
     const thrust=run*(114-68*drive)*(1-reach);
-    const rock=Math.sin(t)*(31+run*29)*(1-reach);
-    const bob=(Math.cos(2*t+.45)*26-9+run*(122+88*drive))*(1-reach);
+    const rock=Math.sin(t)*(31+run*29)*(1-reach)+(action?.x||0);
+    const bob=(Math.cos(2*t+.45)*26-9+run*(122+88*drive))*(1-reach)+(action?.y||0);
     ctx.save();
     ctx.scale(1/1140,1/1140);
-    const limbs=legs(phase,direction,reach,bob,rock,run,rush,thrust);
+    const limbs=legs(phase,direction,action?0:reach,bob,rock,run,rush,thrust,action?.32:weight);
     for(const {tip,grab,lift,size} of limbs) {
       const contact=clamp01(1-grab*6)*clamp01(1-lift*1.85);
       if(contact>0) shadowAt(ctx,tip.x,tip.depth*.155,79*size,17*size,.88*contact);
@@ -236,7 +236,7 @@ window.drawBasementCrawl = (() => {
     for(const limb of limbs) if(limb.depth>=0) draw(limb);
 
     ctx.translate(rock+thrust*Math.sin(direction)*1.23,-754+bob+run*36);
-    ctx.rotate((.068+.128*run)*Math.sin(t+.51)*(1-reach)+.11*Math.sin(headTurn-direction));
+    ctx.rotate((.068+.128*run)*Math.sin(t+.51)*(1-reach)+.11*Math.sin(headTurn-direction)+(action?.turn||0));
     const size=1.17+.15*reach+.16*run;
     ctx.scale(size,size);
     ctx.translate(Math.sin(headTurn)*43,0);
@@ -248,7 +248,7 @@ window.drawBasementCrawl = (() => {
       ctx.restore();
     }
     if(!turned){
-      const gape=.012+.018*(1+Math.sin(2*t))+.156*reach+run*(.154-.076*drive)*(1-reach);
+      const gape=.012+.018*(1+Math.sin(2*t))+.156*reach+run*(.154-.076*drive)*(1-reach)+(action?.open||0);
       const width=28+126*gape;
       ctx.drawImage(parts.throat,5-width,-220,width*2,224);
       for(const side of [-1,1]){

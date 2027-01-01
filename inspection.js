@@ -21,13 +21,42 @@ function leaningHead(cell,kind,x) {
   return cell.head=ink.canvas;
 }
 
-function drawInspection(ctx,kind,desk,p,yaw,now,reduced) {
+// The last step plants as the head crosses the opening. On the way
+// out the eyes turn away first, then the hands release their weight.
+function inspectionLean(p) {
+  const plant=p.warn-breathCue, out=p.age-p.warn-p.hold;
+  if(p.phase==='caught')return 1;
+  if(out>=0)return 1-.37*ramp(out,0,.21)-.63*ramp(out,.13,.80);
+  return .54*ramp(p.age,0,plant)+.46*ramp(p.age,plant-.025,plant+.145);
+}
+
+let inspectionLayer;
+function drawInspection(target,kind,desk,p,yaw,now,reduced) {
+  const {width:w,height:h}=target.canvas;
+  const scale=Math.min(1,196/Math.min(h,w*1.29));
+  const width=Math.round(w*scale),height=Math.round(h*scale);
+  if(inspectionLayer?.ink.canvas.width!==width||inspectionLayer.ink.canvas.height!==height)
+    inspectionLayer=spriteLayer(width,height);
+  const ctx=inspectionLayer.ink;
+  ctx.clearRect(0,0,width,height);
+  renderLook(ctx,kind,desk,p,yaw,now,reduced);
+  developSprite(inspectionLayer,.02);
+  target.save();target.imageSmoothingEnabled=false;
+  target.drawImage(ctx.canvas,0,0,w,h);target.restore();
+}
+
+function renderLook(ctx,kind,desk,p,yaw,now,reduced) {
   const cell=gripCell(kind,2);
   if(!cell)return;
   const pose=inspectionPoses[kind];
   const {width:w,height:h}=ctx.canvas, span=Math.min(h,w*1.29);
   const [ax,ay]=faceMarks[kind].grip[2];
-  const lean=p.lean, inView=ramp(lean,.11,.6);
+  const lean=inspectionLean(p), inView=ramp(lean,.07,.44);
+  const plant=p.age-p.warn+breathCue;
+  const plantStep=reduced?Number(plant>=0):ramp(plant,0,.13);
+  const recoil=reduced?0:ramp(plant,.13,.28)-ramp(plant,.29,.44);
+  const leave=p.age-p.warn-p.hold;
+  const withdraw=reduced?Number(leave>=0):ramp(leave,0,.18);
   // Match the scan to the actual watch window. On the second pass it
   // leans in from the opposite side before the first footstep fades.
   const t=p.age<p.warn?1.1*p.age/p.warn:p.age<p.warn+p.hold?
@@ -37,11 +66,12 @@ function drawInspection(ctx,kind,desk,p,yaw,now,reduced) {
   const shift=(kind==='restaurant'?-1:1)*(p.returning?-1:1);
   const scan=samplePose([[0,-.29],[1.1,-.093],[1.54,-.108],[1.8,.08],[2.47,.105],
     [2.64,-.014],[3.25,0],[4,.31]],t)[1]*shift;
-  const roll=desk?pose.roll*(p.returning?-.85:1)*(1-ramp(t,1.45,2.15)*.58)+.09*Math.sin(4*t):scan*.58;
+  const roll=(desk?pose.roll*(p.returning?-.85:1)*(1-ramp(t,1.45,2.15)*.58)+.09*Math.sin(4*t):scan*.58)
+    +shift*(.13*(plantStep-1)+.38*withdraw+.042*recoil);
   const fit=kind==='basement'?Math.min(span,w*.85):span;
   const height=desk?pose.desk*span:pose.locker*fit;
-  const size=height*(reduced?1:.49+.51*lean+.28*grab)/512;
-  const drift=reduced?0:w*(scan*(1-grab)-yaw*.15);
+  const size=height*(reduced?.82+.18*(plantStep-withdraw):.45+.55*lean+.28*grab-.024*recoil)/512;
+  const drift=reduced?0:w*(scan*(1-grab)-yaw*.15)+span*shift*(.14*withdraw-.066*(1-plantStep));
   const x=w*.5+drift;
   // Aim the eye line into the middle slot, also on portrait screens.
   const y=h*(desk?.514:.494)-(kind==='exit'?span*(desk?.075:.016):0)+span*(reduced?0:
@@ -70,10 +100,11 @@ function drawInspection(ctx,kind,desk,p,yaw,now,reduced) {
   for(const {x:px,y:py,side,image} of cell.hands) {
     ctx.save();
     const curl=move*Math.sin(5.6*t+side)*.042;
-    const brace=(desk?.87:1.02)-grab*.21;
+    const brace=(desk?.87:1.02)-grab*.21+.09*(1-plantStep+withdraw);
+    const depth=1+grab*.43+side*shift*(reduced?0:.075*Math.sin(3.7*t)-.11*withdraw);
     ctx.translate((px-ax)*brace-drift*.47/size,py-ay+(desk?21:-68)-grab*42);
     ctx.rotate(side*(curl+.15+grab*.21));
-    ctx.scale(1+grab*.43,1+grab*.43);
+    ctx.scale(depth,depth);
     ctx.drawImage(image,-px,-py,512,512);
     ctx.restore();
   }

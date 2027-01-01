@@ -90,15 +90,13 @@ footer button:hover {color:var(--amber)}
 .atlas-bottom b {color:#f5c153;font-size:13px}
 .concealed :is(#pad,#run,#stamina,#aim,#danger,#instructions,.inventory) {display:none}
 .concealed footer {justify-content:flex-end}
-.concealed #prompt {top:auto;bottom:13%;background:#080806af;border:1px solid #c2ae794d}
+.concealed #prompt {top:auto;left:var(--inset,24px);transform:none;bottom:calc(9% + var(--edge));background:#080806af;border:1px solid #c2ae794d}
 @media(pointer:coarse),(max-width:640px) {
   .concealed #prompt {display:none}
   .atlas-bottom,.atlas-bottom b {font-size:11px}
 }
 
 /* Keep the touch target stationary while the danger cue and air change. */
-.concealed #prompt {bottom:calc(9% + var(--edge) + 82px)}
-.concealed.checking #prompt {display:none}
 #breath {
   --signal:#ebe6cc;--air:#b3dfd2;
   position:absolute;z-index:3;bottom:calc(9% + var(--edge));left:50%;transform:translateX(-50%);
@@ -122,6 +120,7 @@ footer button:hover {color:var(--amber)}
 #breath[data-state=wait] {--signal:#f4d594}
 #breath[data-state=hold] {--signal:#ffcf77;box-shadow:0 4px 20px #000c,inset 0 0 20px #bc812330}
 #breath[data-state=hold][aria-pressed=true] {--signal:#bce1de}
+#breath[data-state=idle][aria-pressed=true] {--signal:#bce1de}
 #breath[aria-pressed=true] kbd {background:var(--signal);color:#132022}
 #breath.low {--air:#ff9169}
 #breath:is([data-state=empty],[data-state=caught]) {--signal:#ff8e65}

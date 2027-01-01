@@ -305,11 +305,16 @@ function stepWorld(dt) {
     else grace=2;
   }
   let pressure=0;
+  const before=enemy.strideTravel;
   if(shelter?stepShelter(dt):enemy.active&&enemy.update(dt,player,fast)) {
     caught();
     return;
   }
   if(enemy.active) {
+    // Set both feet down over a few frames on a turn or a search stop.
+    // Don't reset the stride phase or fire a new footfall on resuming.
+    const moving=enemy.strideTravel!==before;
+    enemy.strideWeight=clamp01((enemy.strideWeight??0)+(moving?10:-6)*dt);
     const dx=enemy.x-player.x,dy=enemy.y-player.y,d=Math.hypot(dx,dy);
     const hunting=enemy.mode==='chase'||enemy.mode==='extract';
     const kind=encounters[roomMonsters[level.id]].kind;

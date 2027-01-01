@@ -80,9 +80,10 @@ function gripActor(ctx,kind,id,size,t,force,shove,bite) {
   for(const {x,y,side,image} of cell.hands) {
     const pull=force+.15*Math.sin(t*.012+side*1.12)-Math.max(0,shove*side)*.75;
     ctx.save();
+    const depth=1+pull*.31+.043*Math.sin(t*.009+side);
     ctx.translate(x-side*21*pull,y+9*pull);
     ctx.rotate(side*(pull*.108+.03*Math.cos(t*.009+side)));
-    ctx.scale(1+pull*.29,1+pull*.33);
+    ctx.scale(depth,depth);
     ctx.drawImage(image,-x,-y,512,512);
     ctx.restore();
   }
@@ -100,6 +101,7 @@ function warmEncounter(room) {
   const warm=()=>{
     if(gameState.currentRoom===room && img.naturalWidth) {
       for(let i=0;i<3;i++)gripCell(kind,i);
+      if(kind!=='basement')creatureRig.prepare(kind);
     }
   };
   const portrait=preloadedImages[portraits[kind].file];

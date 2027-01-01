@@ -187,7 +187,7 @@ class CorridorView {
     // for the actor to reach the opening without intersecting the lens.
     const depth=enemy.hiding?Math.max(.86,d):d;
     const size=f/depth, foot=mid+size*eye;
-    const left=Math.max(0,Math.floor(cx-size)),right=Math.min(canvas.width,Math.ceil(cx+size));
+    const left=Math.max(0,Math.floor(cx-1.5*size)),right=Math.min(canvas.width,Math.ceil(cx+1.5*size));
     ctx.save();ctx.beginPath();
     let visible=false;
     for(let i=left;i<right;) {
