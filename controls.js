@@ -1,0 +1,147 @@
+const held=new Set();
+let padId,look,analogX=0,analogY=0,toggleRun=false;
+const pad=byId('pad'),atlas=byId('atlas'), help=byId('help');
+function releaseControls(){
+  held.clear();
+  look=null;padId=null;analogX=analogY=0;toggleRun=false;
+  pad.firstElementChild.style.transform='';
+  byId('run').setAttribute('aria-pressed','false');
+}
+
+function readControls(){
+  const key=(a,b)=>held.has(a)||held.has(b)?1:0;
+  return {forward:key('KeyW','ArrowUp')-key('KeyS','ArrowDown')-analogY,
+    strafe:key('KeyD')-key('KeyA')+analogX,turn:key('ArrowRight')-key('ArrowLeft'),
+    run:toggleRun||key('ShiftLeft','ShiftRight')};
+}
+
+function freeMouse() {
+  if(document.pointerLockElement===stage)document.exitPointerLock();
+}
+function toggleLook(){
+  if(document.pointerLockElement===stage){freeMouse();return;}
+  const fallback=()=>showToast('이 환경에서는 화면을 드래그해 돌아보세요.');
+  if(!stage.requestPointerLock){fallback();return;}
+  try{stage.requestPointerLock()?.catch(fallback);}catch{fallback();}
+}
+document.addEventListener('pointerlockchange',()=>{
+  look=null;
+  if(document.pointerLockElement===stage)showToast('마우스 시점 켜짐 · Esc로 해제');
+});
+document.addEventListener('mousemove',e=>{
+  if(canExplore() && document.pointerLockElement===stage)player.a+=e.movementX*.0029;
+});
+
+function pausePlay(){
+  if(!canExplore())return;
+  releaseControls();
+  freeMouse();help.showModal();
+}
+for(const dialog of [help,atlas,puzzleDialog]) {
+  dialog.addEventListener('close',()=>{releaseControls();if(canExplore())stage.focus({preventScroll:true});});
+}
+byId('pause-btn').onclick=pausePlay;
+window.addEventListener('blur',()=>{releaseControls();if(canExplore())pausePlay();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseControls();});
+document.addEventListener('keyup',e=>held.delete(e.code));
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='KeyM'&&atlas.open&&!e.repeat) {atlas.close();return;}
+  if(!canExplore())return;
+  if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();pausePlay();return;}
+  if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','KeyA','KeyW','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(e.code)){
+    e.preventDefault();held.add(e.code);
+  }
+  if(e.repeat)return;
+  if(e.code==='KeyM')openPlan();
+  if(e.code==='KeyL')toggleLook();
+  if(e.code==='KeyE'||e.code==='Space'&&document.activeElement.tagName!=='BUTTON') {
+    e.preventDefault();interact();
+  }
+});
+
+function movePad(e) {
+  const r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+  const d=Math.max(r.width*.33,Math.hypot(x,y));
+  analogX=x/d;analogY=y/d;
+  pad.firstElementChild.style.transform='translate('+analogX*65+'%,'+analogY*65+'%)';
+}
+pad.onpointerdown=e=>{
+  if(!canExplore()||padId!=null)return;
+  pad.setPointerCapture(e.pointerId);padId=e.pointerId;movePad(e);
+};
+pad.onpointermove=e=>{if(e.pointerId===padId)movePad(e);};
+pad.onlostpointercapture=e=>{
+  if(e.pointerId===padId){analogX=analogY=0;padId=null;pad.firstElementChild.style.transform='';}
+};
+stage.onpointerdown=e=>{
+  if(!canExplore()||look||e.button!==0)return;
+  if(document.pointerLockElement===stage){interact();return;}
+  stage.setPointerCapture(e.pointerId);
+  look={id:e.pointerId,x:e.clientX,y:e.clientY,distance:0};
+};
+stage.onpointermove=e=>{
+  if(!look||look.id!==e.pointerId||!canExplore())return;
+  const delta=e.clientX-look.x;
+  look.distance+=Math.abs(delta)+Math.abs(e.clientY-look.y);
+  look.x=e.clientX;look.y=e.clientY;
+  if(look.distance>4)player.a+=delta*3.8/Math.min(1040,innerWidth);
+};
+stage.onpointerup=e=>{
+  if(look?.id!==e.pointerId)return;
+  if(look.distance<7)interact(e.clientX/innerWidth,e.clientY/innerHeight);
+  look=null;
+};
+stage.onlostpointercapture=e=>{if(look?.id===e.pointerId)look=null;};
+byId('use').onclick=()=>interact();
+byId('run').onclick=()=>{
+  if(!canExplore())return;
+  toggleRun=!toggleRun;
+  byId('run').setAttribute('aria-pressed',String(toggleRun));
+};
+
+function openPlan(){
+  if(!canExplore())return;
+  releaseControls();
+  byId('map-name').textContent=level.code+'  '+level.name;
+  byId('map-goal').textContent=level.goal(gameState.flags);
+  const canvas=byId('plan'),ctx=canvas.getContext('2d'),unit=38;
+  const side=canvas.width=canvas.height=(Math.max(level.w,level.h)+1)*unit;
+  ctx.translate((side-level.w*unit)/2,(side-level.h*unit)/2);
+  for(let y=0;y<level.h;y++) for(let x=0;x<level.w;x++) {
+    const wall=level.grid[y][x]==='#';
+    ctx.fillStyle=wall?'#565c50':'#1b241f';
+    ctx.fillRect(x*unit,y*unit,unit-(wall?0:1),unit-(wall?0:1));
+  }
+  const list=byId('places');list.replaceChildren();
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 29px monospace';
+  for(const ob of level.objects) {
+    const li=document.createElement('li'),num=document.createElement('b');
+    const active=ob.active(),label=ob.i+1;
+    li.classList.toggle('done',active);
+    num.textContent=label;
+    li.append(num,ob.label);list.append(li);
+    ctx.fillStyle=active?'#9ebd97':'#e6d6a6';
+    ctx.fillRect(ob.x*unit,ob.y*unit,unit,unit);
+    ctx.fillStyle='#161a11';ctx.fillText(label,(ob.x+.5)*unit,(ob.y+.54)*unit);
+  }
+  ctx.translate(player.x*unit,player.y*unit);ctx.rotate(player.a);
+  ctx.fillStyle='#ff654b55';ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,unit*1.7,-.58,.58);ctx.fill();
+  ctx.fillStyle='#ff694b';ctx.strokeStyle='#ffddcb';ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(0,0,unit*.29,0,Math.PI*2);ctx.fill();ctx.stroke();
+  freeMouse();atlas.showModal();
+}
+byId('map-btn').onclick=openPlan;
+byId('map-close').onclick=()=>atlas.close();
+
+// A second finger doesn't produce a click in most browsers. Accept a touch
+// release on movement/HUD controls even while the other thumb holds the stick.
+for(const id of ['map-btn','pause-btn','run','use','map-close','sound-btn','fullscreen-btn']){
+  const button=byId(id);
+  button.addEventListener('touchend',event=>{
+    if(!event.cancelable)return;
+    event.preventDefault();
+    const touch=event.changedTouches[0];
+    if(button.contains(document.elementFromPoint(touch.clientX,touch.clientY)))button.click();
+  },{passive:false});
+}

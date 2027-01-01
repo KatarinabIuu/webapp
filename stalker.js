@@ -1,0 +1,237 @@
+// A segment may not pass through the seam where two solid tiles meet.
+function clearLine(grid, x0, y0, x1, y1) {
+  let x = Math.floor(x0), y = Math.floor(y0);
+  const endX = Math.floor(x1), endY = Math.floor(y1);
+  if (grid[y]?.[x] !== '.' || grid[endY]?.[endX] !== '.') return false;
+  const sx = Math.sign(x1-x0), sy = Math.sign(y1-y0);
+  const dx = 1/Math.abs(x1-x0), dy = 1/Math.abs(y1-y0);
+  let tx = sx ? (sx > 0 ? x+1-x0 : x0-x)*dx : Infinity;
+  let ty = sy ? (sy > 0 ? y+1-y0 : y0-y)*dy : Infinity;
+  while (x !== endX || y !== endY) {
+    if (y === endY || tx < ty-1e-10) {
+      x += sx;
+      tx += dx;
+    } else if (x === endX || ty < tx-1e-10) {
+      y += sy;
+      ty += dy;
+    } else {
+      if (grid[y][x+sx] !== '.' || grid[y+sy]?.[x] !== '.') return false;
+      x += sx;
+      y += sy;
+      tx += dx;
+      ty += dy;
+    }
+    if (grid[y]?.[x] !== '.') return false;
+  }
+  return true;
+}
+
+class Stalker {
+  constructor(grid, speed = 1.6) {
+    this.grid = grid;
+    this.speed = speed;
+    const w = this.width = grid[0].length, n = w*grid.length;
+    this.links = Array.from({length:n}, (_,i) => {
+      const x = i%w, y = Math.floor(i/w);
+      const cells = [];
+      if (grid[y][x] !== '.') return cells;
+      if (grid[y][x-1] === '.') cells.push(i-1);
+      if (grid[y][x+1] === '.') cells.push(i+1);
+      if (grid[y-1]?.[x] === '.') cells.push(i-w);
+      if (grid[y+1]?.[x] === '.') cells.push(i+w);
+      return cells;
+    });
+    this.distance = new Int32Array(n);
+    this.parent = new Int32Array(n);
+    this.queue = new Int32Array(n);
+    this.path = [];
+    this.reset();
+  }
+
+  reset() {
+    this.active = this.visible = this.caught = false;
+    this.mode = 'idle';
+    this.x = this.y = this.a = this.travel = 0;
+    this.memory = this.listen = this.scan = this.chasing = 0;
+    this.goal = -1;
+    this.path.length = 0;
+  }
+
+  cell(x,y) { return Math.floor(y)*this.width + Math.floor(x); }
+  cx(i) { return i%this.width + .5; }
+  cy(i) { return Math.floor(i/this.width) + .5; }
+
+  // Reuse the queue as the list of reachable cells for spawning and roaming.
+  flood(start) {
+    this.distance.fill(-1);
+    this.distance[start] = 0;
+    this.queue[0] = start;
+    let count = 1;
+    for (let head=0; head<count; head++) {
+      const u = this.queue[head];
+      for (const v of this.links[u]) {
+        if (this.distance[v] >= 0) continue;
+        this.parent[v] = u;
+        this.distance[v] = this.distance[u]+1;
+        this.queue[count++] = v;
+      }
+    }
+    return count;
+  }
+
+  spawn(player) {
+    this.reset();
+    if (this.grid[Math.floor(player.y)]?.[Math.floor(player.x)] !== '.') return false;
+    const count = this.flood(this.cell(player.x,player.y));
+    let best = -1, tier = -1, score = -Infinity;
+    for (let j=1; j<count; j++) {
+      const i = this.queue[j], x = this.cx(i), y = this.cy(i);
+      const d = Math.hypot(x-player.x,y-player.y);
+      if (d < 2.5) continue;
+      const hidden = !clearLine(this.grid,x,y,player.x,player.y);
+      const rank = (d >= 4 ? 2 : 0) + Number(hidden);
+      const ahead = Math.cos(Math.atan2(y-player.y,x-player.x)-player.a);
+      const weight = Math.random()*5 - Math.abs(this.distance[i]-8) - (hidden ? 0 : 3*ahead);
+      if (rank < tier || (rank === tier && weight <= score)) continue;
+      best = i;
+      tier = rank;
+      score = weight;
+    }
+    if (best < 0) return false;
+    this.active = true;
+    this.mode = 'patrol';
+    this.x = this.cx(best);
+    this.y = this.cy(best);
+    this.visible = clearLine(this.grid,this.x,this.y,player.x,player.y);
+    // First pass approaches the area that triggered the spawn. Subsequent
+    // patrols are independent of the player until a sound or sighting.
+    let first = best;
+    while (this.distance[first] > 2) first = this.parent[first];
+    this.a = Math.atan2(this.cy(this.parent[best])-this.y,this.cx(this.parent[best])-this.x);
+    this.target(this.cx(first),this.cy(first));
+    return true;
+  }
+
+  // A moving target only needs a fresh route when it crosses a tile boundary.
+  target(x,y,limit = Infinity) {
+    if (this.grid[Math.floor(y)]?.[Math.floor(x)] !== '.') return false;
+    const i = this.cell(x,y);
+    if (i !== this.goal) {
+      const start = this.cell(this.x,this.y);
+      this.flood(start);
+      if (this.distance[i] < 0 || this.distance[i] > limit) return false;
+      this.path.length = 0;
+      for (let v=i; v!==start; v=this.parent[v]) this.path.push(v);
+      this.path.push(start);
+      this.goal = i;
+    }
+    this.gx = Math.max(this.cx(i)-.3,Math.min(this.cx(i)+.3,x));
+    this.gy = Math.max(this.cy(i)-.3,Math.min(this.cy(i)+.3,y));
+    return true;
+  }
+
+  patrol() {
+    const count = this.flood(this.cell(this.x,this.y));
+    let next = this.queue[count-1], candidates = 0;
+    for (let j=1; j<count; j++) {
+      const i = this.queue[j];
+      if (this.distance[i] < 4 || this.distance[i] > 11) continue;
+      candidates++;
+      if (Math.random() < 1/candidates) next = i;
+    }
+    this.mode = 'patrol';
+    this.target(this.cx(next),this.cy(next));
+  }
+
+  // Sweeping all four corners of the body allows route shortcuts without
+  // sliding through walls or clipping a pillar on a diagonal.
+  canWalk(x,y) {
+    for (let ox=-.19; ox<=.19; ox+=.38) {
+      for (let oy=-.19; oy<=.19; oy+=.38) {
+        if (!clearLine(this.grid,this.x+ox,this.y+oy,x+ox,y+oy)) return false;
+      }
+    }
+    return true;
+  }
+
+  move(dt) {
+    let x = this.gx, y = this.gy;
+    if (!this.canWalk(x,y)) {
+      const path = this.path;
+      let k = Math.max(0,path.length-4);
+      while (k < path.length && !this.canWalk(this.cx(path[k]),this.cy(path[k]))) k++;
+      if (k === path.length) {
+        // A shortcut can leave the old route behind as a target hugs a corner.
+        this.goal = -1;
+        this.target(x,y);
+        return;
+      }
+      path.length = k+1;
+      x = this.cx(path[k]);
+      y = this.cy(path[k]);
+    }
+    const dx = x-this.x, dy = y-this.y, d = Math.hypot(dx,dy);
+    if (d < .00001) return;
+    this.a = Math.atan2(dy,dx);
+    const pace = this.mode === 'patrol' ? .58 : this.mode === 'search' ? .79 :
+      1 + .23*Math.min(1,this.chasing/1.6);
+    const step = Math.min(d,dt*this.speed*pace);
+    this.x += dx*step/d;
+    this.y += dy*step/d;
+    this.travel += step;
+  }
+
+  sense(dt,player,running) {
+    const dx = player.x-this.x, dy = player.y-this.y, d = Math.hypot(dx,dy);
+    const facing = dx*Math.cos(this.a)+dy*Math.sin(this.a);
+    this.visible = clearLine(this.grid,this.x,this.y,player.x,player.y);
+    const seen = this.visible && (d < 2.1 || (d < 8 && facing > .31*d) ||
+      (this.mode === 'chase' && d < 10));
+    this.listen -= dt;
+    if (seen) {
+      this.mode = 'chase';
+      this.memory = 1.65;
+      this.target(player.x,player.y);
+    } else {
+      if (this.mode === 'chase' && (this.memory -= dt) <= 0) {
+        this.mode = 'search';
+        this.scan = 2.45;
+      }
+      if (running && d <= 6.5 && this.listen <= 0) {
+        this.listen = .42;
+        if (this.target(player.x,player.y,8) && this.mode !== 'chase') {
+          this.mode = 'search';
+          this.scan = 2.45;
+        }
+      }
+    }
+    this.chasing = this.mode === 'chase' ? this.chasing+dt : 0;
+    if (Math.hypot(this.gx-this.x,this.gy-this.y) > .055) {
+      this.move(dt);
+    } else if (this.mode === 'patrol') {
+      this.patrol();
+    } else if (!seen) {
+      if (this.mode === 'chase') {
+        this.mode = 'search';
+        this.scan = 2.45;
+      }
+      this.a += 2.6*dt;
+      this.scan -= dt;
+      if (this.scan <= 0) this.patrol();
+    }
+  }
+
+  update(dt,player,running = false) {
+    if (!this.active || this.caught || !Number.isFinite(dt)) return false;
+    const steps = Math.max(1,Math.ceil(dt/.05));
+    for (let i=0; i<steps; i++) {
+      this.sense(Math.max(0,dt)/steps,player,running);
+      this.visible = clearLine(this.grid,this.x,this.y,player.x,player.y);
+      if (this.visible && Math.hypot(player.x-this.x,player.y-this.y) < .74) {
+        this.caught = true;
+        return true;
+      }
+    }
+    return false;
+  }
+}

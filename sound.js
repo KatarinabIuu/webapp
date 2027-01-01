@@ -1,6 +1,8 @@
 // Each ground contact layers a short surface sound over the monster's low thud.
 // Columns: existing effect, source offset (s), playback rate, output length (s), gain.
 const stepLayers = {
+  walkLeft: [['walking',.134,1,.178,.39]],
+  walkRight: [['walking',.682,1,.182,.40]],
   basement:   [['pageFlip', .662, .54, .280, .54], ['nttWalking', 2.105, 1.65, .215, .40]],
   library:    [['walking',  .134, 1.1, .140, .90], ['nttWalking',  .114, 2.65, .138, .26]],
   restaurant: [['pageFlip', .665, .93, .158, .57], ['nttWalking', 3.105, 2.20, .172, .38]],
@@ -21,7 +23,6 @@ class SoundEngine {
     this.activeJumpscareAudio = null;
     this.activeSadAudio = null;
     this.sadTimer = null;
-    this.randomScreamInterval = null;
 
     this.sfxPaths = {
       click: './mouseClick.wav',
@@ -34,7 +35,6 @@ class SoundEngine {
       darkSoulsDeath: './다크소울 죽음.m4a',
       pageFlip: './page-flip-6.wav',
       glassBreak: './쨍그랑.mp3',
-      randomScream: './ntt_scream.mp3',
       b_scream: './b_nttscream.mp3',
       restaurant_scream: './restaurant_nttscream.m4a',
       exit_scream: './EXIT_nttscream.mp3',
@@ -61,7 +61,7 @@ class SoundEngine {
     this.masterGain.connect(compressor);
 
     this.bgmGain = this.ctx.createGain();
-    this.bgmGain.gain.setValueAtTime(0.18, this.ctx.currentTime);
+    this.bgmGain.gain.setValueAtTime(0.039, this.ctx.currentTime);
     this.bgmGain.connect(this.masterGain);
   }
 
@@ -101,7 +101,7 @@ class SoundEngine {
     filterLfo.start();
 
     this.bgmNodes = [osc1, osc2, filterLfo];
-    this.startRandomAmbientScreams();
+    // Only the roaming creature gives chase cues in exploration mode.
   }
 
   primeFootsteps() {
@@ -124,6 +124,11 @@ class SoundEngine {
         .then(buffer => { this.stepBuffers[key] = buffer; })
         .catch(() => {}); // A missing layer should not delay any other cue.
     }
+  }
+
+  playPlayerStep(run) {
+    this.stepLeft=!this.stepLeft;
+    this.playFootstep(this.stepLeft?'walkLeft':'walkRight',this.stepLeft?-.11:.11,run?.9:.54);
   }
 
   playFootstep(kind, pan = 0, intensity = 1) {
@@ -205,7 +210,7 @@ class SoundEngine {
     const gain = this.bgmGain.gain, t = this.ctx.currentTime;
     gain.cancelScheduledValues(t);
     gain.setTargetAtTime(.008, t, .045);
-    gain.setTargetAtTime(.18, t + 2.48, .18);
+    gain.setTargetAtTime(.039, t + 3.04, .18);
   }
 
   stopBGM() {
@@ -213,24 +218,6 @@ class SoundEngine {
       try { n.stop(); n.disconnect(); } catch (e) {}
     });
     this.bgmNodes = [];
-    this.stopRandomAmbientScreams();
-  }
-
-  startRandomAmbientScreams() {
-    this.stopRandomAmbientScreams();
-    this.randomScreamInterval = setInterval(() => {
-      if (document.hidden || window.gameState.isGameOver || window.gameState.isGameClear || window.gameState.isJumpscarePlaying) return;
-      if (Math.random() < 0.35) {
-        this.playSound('randomScream', 0.16);
-      }
-    }, 14000);
-  }
-
-  stopRandomAmbientScreams() {
-    if (this.randomScreamInterval) {
-      clearInterval(this.randomScreamInterval);
-      this.randomScreamInterval = null;
-    }
   }
 
   playSound(name, volume = 0.7) {
@@ -245,10 +232,9 @@ class SoundEngine {
   playClick() { this.playSound('click', 0.5); }
   playItemPickup() { this.playSound('item', 0.7); }
   playDoorOpen() { this.playSound('door', 0.75); }
-  playWalking() { this.playSound('walking', 0.65); }
+  playWalking() { this.playPlayerStep(false); }
   playPageFlip() { this.playSound('pageFlip', 0.75); }
   playGlassBreak() { this.playSound('glassBreak', 0.25); }
-  playNttWalking() { this.playSound('nttWalking', 0.6); }
 
   playGirlSad() {
     if (this.muted) return;

@@ -7,11 +7,8 @@ const initialState = {
   isGameOver: false,
   isGameClear: false,
   isModalOpen: false,
-  idleSeconds: 0,
-  idleThresholdSeconds: 35,
   flags: {
     b2PowerOn: false,
-    b2DoorUnlocked: false,
     b1RoomPuzzleSolved: false,
     b1RightLeverFound: false,
     b1BossDoorUnlocked: false,
@@ -27,154 +24,19 @@ const initialState = {
   }
 };
 
-const roomBackgrounds = {
-  'B2': './B2.jpg',
-  'B2_open': './B2_open.jpg',
-  'B1': './B1.jpg',
-  'B1_room': './B1_room.jpg',
-  'B1_right': './B1_right.jpg',
-  'library_boss': './library_boss.jpg',
-  'library': './library.jpg',
-  'restaurant': './restaurant.jpg',
-  'restaurant_toilet': './restaurant_toilet.jpg',
-  'toilet': './toilet.jpg',
-  'skibiditoilet': './skibiditoilet.jpg',
-  'EXIT': './EXIT.jpg'
-};
-
 const roomMonsters = {
-  'B2': './B_ntt.png',
-  'B2_open': './B_ntt.png',
-  'B1': './B_ntt.png',
-  'B1_room': './B_ntt.png',
-  'B1_right': './B_ntt.png',
-  'library_boss': './library_ntt.png',
-  'library': './library_ntt.png',
-  'restaurant': './restaurant_ntt.png',
-  'restaurant_toilet': './restaurant_ntt.png',
-  'toilet': './restaurant_ntt.png',
-  'skibiditoilet': './skibidi_ntt.png',
-  'EXIT': './EXIT_ntt.png'
+  B2:'./B_ntt.png', B1:'./B_ntt.png', library:'./library_ntt.png',
+  restaurant:'./restaurant_ntt.png', EXIT:'./EXIT_ntt.png'
 };
-
-const roomDifficultySettings = {
-  'B2': { idleThreshold: 45 },
-  'B2_open': { idleThreshold: 40 },
-  'B1': { idleThreshold: 35 },
-  'B1_room': { idleThreshold: 35 },
-  'B1_right': { idleThreshold: 35 },
-  'library_boss': { idleThreshold: 32 },
-  'library': { idleThreshold: 30 },
-  'restaurant': { idleThreshold: 28 },
-  'restaurant_toilet': { idleThreshold: 28 },
-  'toilet': { idleThreshold: 28 },
-  'skibiditoilet': { idleThreshold: 35 },
-  'EXIT': { idleThreshold: 24 }
-};
-
-// Instant image cache preload engine to avoid visual lag on mobile
 const preloadedImages = {};
-function preloadAllImages() {
-  const allPaths = [
-    './B2.jpg', './B_ntt.png', ...Object.values(roomBackgrounds),
-    ...Object.values(roomMonsters), ...Object.values(strideSheets), './start.jpg', './gameover.jpg'
-  ];
-  new Set(allPaths).forEach(path => {
-    const img = new Image();
-    img.src = path;
-    if (img.decode) {
-      img.decode().catch(() => {});
-    }
-    preloadedImages[path] = img;
-  });
+for(const file of new Set([...Object.values(roomMonsters), ...Object.values(strideSheets)])) {
+  const img=new Image();
+  img.src=file;
+  img.decode?.().catch(()=>{});
+  preloadedImages[file]=img;
 }
-preloadAllImages();
-
-window.gameState = structuredClone(initialState);
+window.gameState=structuredClone(initialState);
 warmEncounter('B2');
-
-const roomHotspots = {
-  'B2': [
-    { id: 'b2-breaker', type: 'obj', action: handleB2Breaker },
-    { id: 'b2-boiler', type: 'obj', action: () => audio.playClick() },
-    { id: 'b2-exit-door', type: 'nav', action: handleB2Door },
-    { id: 'b2-dark-trap', type: 'obj', action: id => triggerMonsterTrap('B2', id) }
-  ],
-
-  'B2_open': [
-    { id: 'b2o-stairs', type: 'nav', action: walkTo('B1') },
-    { id: 'b2o-deep-hall', type: 'back', action: walkTo('B2') },
-    { id: 'b2o-boiler', type: 'obj', action: () => audio.playClick() }
-  ],
-
-  'B1': [
-    { id: 'b1-stairs-door', type: 'nav', action: handleB1BossDoor },
-    { id: 'b1-room-door', type: 'nav', action: walkTo('B1_room') },
-    { id: 'b1-deep-corridor', type: 'nav', action: walkTo('B1_right') },
-    { id: 'b1-back-stairs', type: 'back', action: walkTo('B2_open') }
-  ],
-
-  'B1_room': [
-    { id: 'b1r-panels', type: 'obj', action: openB1RoomPuzzle },
-    { id: 'b1r-table', type: 'obj', action: openB1ClueModal },
-    { id: 'b1r-tank', type: 'obj', action: id => triggerMonsterTrap('B1_room', id) },
-    { id: 'b1r-door', type: 'back', action: walkTo('B1') }
-  ],
-
-  'B1_right': [
-    { id: 'b1rt-lockers', type: 'obj', action: handleB1RightLocker },
-    { id: 'b1rt-shelves', type: 'obj', action: () => audio.playClick() },
-    { id: 'b1rt-dark-corner', type: 'obj', action: id => triggerMonsterTrap('B1_right', id) },
-    { id: 'b1rt-door', type: 'back', action: walkTo('B1') }
-  ],
-
-  'library_boss': [
-    { id: 'lb-left-window', type: 'nav', action: walkTo('library') },
-    { id: 'lb-back-bookshelf', type: 'obj', action: () => audio.playClick() },
-    { id: 'lb-desk-book', type: 'obj', action: handleLibraryBossBook },
-    { id: 'lb-back-door', type: 'back', action: walkTo('B1') }
-  ],
-
-  'library': [
-    { id: 'lib-right-window', type: 'back', action: walkTo('library_boss') },
-    { id: 'lib-left-shelf', type: 'obj', action: handleLibrarySecretShelf },
-    { id: 'lib-middle-shelf', type: 'obj', action: id => triggerMonsterTrap('library', id) },
-    { id: 'lib-exit-door', type: 'nav', action: handleLibraryDoor }
-  ],
-
-  'restaurant': [
-    { id: 'res-vending', type: 'obj', action: openVendingPuzzle },
-    { id: 'res-keypad-door', type: 'nav', action: openRestaurantKeypad },
-    { id: 'res-kitchen', type: 'obj', action: id => triggerMonsterTrap('restaurant', id) },
-    { id: 'res-trash', type: 'obj', action: id => triggerMonsterTrap('restaurant', id) },
-    { id: 'res-right-space', type: 'nav', action: handleGoToRestaurantToilet },
-    { id: 'res-back-library', type: 'back', action: walkTo('library') }
-  ],
-
-  'restaurant_toilet': [
-    { id: 'rt-forward-door', type: 'nav', action: walkTo('toilet') },
-    { id: 'rt-back-res', type: 'back', action: walkTo('restaurant') }
-  ],
-
-  'toilet': [
-    { id: 'toi-tile', type: 'obj', action: handleToiletFloorTile },
-    { id: 'toi-stall-right', type: 'nav', action: walkTo('skibiditoilet') },
-    { id: 'toi-mirror', type: 'obj', action: handleToiletMirror },
-    { id: 'toi-back-hall', type: 'back', action: walkTo('restaurant_toilet') }
-  ],
-
-  'skibiditoilet': [
-    { id: 'st-toilet-bowl', type: 'obj', action: triggerSkibidiEvent },
-    { id: 'st-back-toilet', type: 'back', action: walkTo('toilet') }
-  ],
-
-  'EXIT': [
-    { id: 'ex-fire-cab', type: 'obj', action: handleExitFireCabinet },
-    { id: 'ex-dark-corridor', type: 'obj', action: id => triggerMonsterTrap('EXIT', id) },
-    { id: 'ex-final-door', type: 'nav', action: handleFinalExitDoor },
-    { id: 'ex-back-res', type: 'back', action: walkTo('restaurant') }
-  ]
-};
 
 function triggerSkibidiEvent() {
   if (window.gameState.isJumpscarePlaying || window.gameState.isGameOver) return;
@@ -214,19 +76,17 @@ function triggerSkibidiEvent() {
 const byId = id => document.getElementById(id);
 const playArea = byId('play-area');
 const stage = byId('scene-interactive-area');
-const hotspots = byId('hotspots-container');
-const caption = byId('spot-caption');
-const rangeButton = byId('range-btn');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const locations = {
-  B2: ['B2','기계실'], B2_open: ['B2','비상계단'],
-  B1: ['B1','지하 복도'], B1_room: ['B1','전기실'], B1_right: ['B1','창고'],
-  library_boss: ['01','사무실'], library: ['01','서재'],
-  restaurant: ['02','식당'], restaurant_toilet: ['02','식당 복도'],
-  toilet: ['02','화장실'], skibiditoilet: ['02','화장실 안쪽'], EXIT: ['EXIT','출구 복도']
-};
-
-let roomTimer, exitWalkTimer, toastTimer, activeSpot;
+const player={x:0,y:0,a:0};
+const view=new CorridorView(byId('world'));
+let level,enemy,roomTimer,toastTimer,walkDistance=0,clock=0;
+let stamina=1, winded=false, sinceEntry=0, sprintTime=0, grace=0, exposure=0;
+let lastStep=0, nextStep=0, previousGoal='', previousHint='';
+const readyLevel=buildLevel('B2');
+function warmLevel(){
+  if (!level && !view.level) view.load(readyLevel);
+}
+setTimeout(warmLevel,80);
 function showToast(text) {
   const toast = byId('toast-notify');
   clearTimeout(toastTimer);
@@ -261,134 +121,209 @@ function updateLivesDisplay() {
   lives.innerHTML = '<i></i>'.repeat(remaining) + '<i class="lost"></i>'.repeat(gameState.livesLost);
 }
 
-function canExplore() {
-  return !playArea.classList.contains('hidden') && !roomTimer && !gameState.isGameClear &&
-    !gameState.isGameOver && !gameState.isJumpscarePlaying && !gameState.isModalOpen;
-}
-function resetIdleTimer() { gameState.idleSeconds = 0; }
-setInterval(() => {
-  if (canExplore() && !document.hidden) gameState.idleSeconds++;
-}, 1000);
 
-function walkTo(room) {
-  return () => {
-    audio.playWalking();
-    scheduleRoom(room, 150);
-  };
+function canExplore() {
+  return level && !playArea.classList.contains('hidden') && !roomTimer && !gameState.isGameClear &&
+    !gameState.isGameOver && !gameState.isJumpscarePlaying && !gameState.isModalOpen &&
+    !byId('help').open && !byId('atlas').open && !document.hidden;
 }
-function scheduleRoom(room, delay) {
-  if (!canExplore()) return;
+function scheduleRoom(room,delay=200) {
+  if(roomTimer || !levels[room]) return;
+  releaseControls();
   playArea.classList.add('moving');
-  roomTimer = setTimeout(() => changeRoom(room), delay);
+  roomTimer=setTimeout(()=>changeRoom(room),delay);
 }
-function changeRoom(room) {
-  if (!roomBackgrounds[room]) return;
-  clearTimeout(exitWalkTimer);
-  clearTimeout(roomTimer);
-  roomTimer = null;
-  playArea.classList.remove('moving');
-  gameState.currentRoom = room;
-  warmEncounter(room);
-  gameState.idleThresholdSeconds = roomDifficultySettings[room].idleThreshold;
-  if (room === 'EXIT') {
-    exitWalkTimer = setTimeout(() => {
-      if (canExplore() && gameState.currentRoom === 'EXIT') audio.playNttWalking();
-    }, 2000);
-  }
-  const [code,name] = locations[room];
-  byId('room-code').textContent = code;
-  byId('current-location-text').textContent = name;
-  byId('scene-bg').src = byId('surround').src = roomBackgrounds[room];
-  byId('scene-bg').alt = name;
+
+function placePlayer(from) {
+  const order=Object.keys(levels);
+  const back=order.indexOf(from)>order.indexOf(level.id);
+  if (back) {
+    const door=level.objects.at(-1);
+    const clear=clearLine(level.grid,door.cx,door.cy,door.cx+door.dx*1.6,door.cy+door.dy*1.6);
+    const offset=clear?1.35:.5;
+    player.x=door.cx+door.dx*offset;
+    player.y=door.cy+door.dy*offset;
+    player.a=Math.atan2(door.dy,door.dx);
+    if(!clear)player.a+=level.grid[player.y+1|0][player.x|0]==='.'?(door.dx>0?1:-1)*Math.PI/2:Math.PI;
+  } else [player.x,player.y,player.a]=level.start;
+  walkDistance=nextStep=lastStep=exposure=0;
+  stamina=1;winded=false;previousHint=null;
+  byId('prompt').hidden=true;
+  byId('danger').style.opacity=0;
+  byId('stamina').style.opacity=0;
+  releaseControls();
+}
+
+function changeRoom(id) {
+  const from=level?.id;
+  clearTimeout(roomTimer); roomTimer=null;
+  gameState.currentRoom=id;
+  warmEncounter(id);
+  level=id==='B2'?readyLevel:buildLevel(id);
+  if(view.level!==level)view.load(level);
+  enemy=new Stalker(level.grid,level.speed);
+  sinceEntry=sprintTime=grace=0;
+  placePlayer(from);
+  audio.stopSad();
+  byId('room-code').textContent=level.code;
+  byId('current-location-text').textContent=level.name;
   showToast('');
-  updateRoomView();
-  resetIdleTimer();
+  view.draw(player,null,clock);
+  updateHud();
+  playArea.classList.remove('moving');
   stage.focus({preventScroll:true});
 }
 
-function highlight(spot) {
-  if (activeSpot) activeSpot.classList.remove('active');
-  activeSpot = spot;
-  caption.hidden = !spot;
-  if (!spot) return;
-  spot.classList.add('active');
-  const {label, anchor} = roomTargets[spot.dataset.spot];
-  caption.textContent = label;
-  const margin = caption.offsetWidth / 2 + 6;
-  caption.style.left = `clamp(${margin}px, ${anchor[0]}%, 100% - ${margin}px)`;
-  caption.style.top = `calc(${anchor[1]}% - 23px)`;
+// Slide along solid walls. Substeps keep the player out of corners even on
+// a slow device, after a dropped frame or during a diagonal sprint.
+function movePlayer(forward,strafe,seconds,running) {
+  const cos=Math.cos(player.a),sin=Math.sin(player.a), r=.185;
+  const step=(running?3.1:1.85)*seconds/Math.max(1,Math.hypot(forward,strafe));
+  const count=Math.max(1,Math.ceil(step/.085));
+  const dx=(forward*cos-strafe*sin)*step/count;
+  const dy=(forward*sin+strafe*cos)*step/count;
+  const open=(x,y)=>level.grid[y-r|0]?.[x-r|0]==='.' && level.grid[y-r|0]?.[x+r|0]==='.' &&
+    level.grid[y+r|0]?.[x-r|0]==='.' && level.grid[y+r|0]?.[x+r|0]==='.';
+  const x=player.x,y=player.y;
+  for(let i=0;i<count;i++) {
+    if(open(player.x+dx,player.y))player.x+=dx;
+    if(open(player.x,player.y+dy))player.y+=dy;
+  }
+  return Math.hypot(player.x-x,player.y-y);
 }
 
-function interact(spot) {
-  if (!canExplore()) return;
-  const idle = gameState.idleSeconds >= gameState.idleThresholdSeconds;
-  resetIdleTimer();
-  if (idle && gameState.currentRoom !== 'skibiditoilet') triggerMonsterTrap(gameState.currentRoom);
-  else if (spot) spot.action(spot.id);
-  else audio.playClick();
+const useRange=1.72;
+function interact(ratio=.5,row=null) {
+  if(!canExplore())return;
+  const picked=view.pick(ratio,row);
+  if(!picked) return;
+  const {item,distance}=picked;
+  if(distance>useRange) {showToast(item.label+'에 더 가까이 다가가세요.');return;}
+  releaseControls();
+  item.action();
+  if(!roomTimer && !gameState.isGameClear) updateHud();
 }
-function updateRoomView() {
-  highlight(null);
-  hotspots.replaceChildren();
-  for (const spot of roomHotspots[gameState.currentRoom]) {
-    const {label,points,anchor} = roomTargets[spot.id];
-    const el = document.createElement('button');
-    el.className = 'spot ' + spot.type;
-    el.dataset.spot = spot.id;
-    el.setAttribute('aria-label', label + (spot.type === 'obj' ? ' 조사' : ' 이동'));
-    const arrow = spot.type === 'back' ? '<svg class="icon" aria-hidden="true"><use href="#back"/></svg>' : '';
-    el.innerHTML = `
-      <svg class="outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <polygon points="${points.join(' ')}"/>
-      </svg>
-      <span class="pin" style="left:${anchor[0]}%;top:${anchor[1]}%">
-        <span class="pin-mark">${arrow}</span>
-      </span>`;
-    el.onpointerenter = e => { if (e.pointerType !== 'touch' && canExplore()) highlight(el); };
-    el.onpointerdown = () => { if (canExplore()) highlight(el); };
-    el.onpointerleave = () => { if (activeSpot === el) highlight(null); };
-    el.onfocus = () => { if (el.matches(':focus-visible')) highlight(el); };
-    el.onblur = () => { if (activeSpot === el) highlight(null); };
-    el.onclick = e => {
-      e.stopPropagation();
-      interact(spot);
-    };
-    hotspots.append(el);
+
+function updateHud() {
+  const goal=level.goal(gameState.flags);
+  if(goal!==previousGoal) {
+    previousGoal=goal;
+    byId('objective').textContent=goal;
+  }
+  const hit=view.pick(), near=hit && hit.distance<=useRange;
+  const text=hit && hit.distance<4.6 ? hit.item.label + (!near?' · 접근':'') : '';
+  if(text!==previousHint) {
+    previousHint=text;
+    byId('prompt').hidden=!text;
+    byId('prompt').classList.toggle('far',!near);
+    byId('prompt').querySelector('span').textContent=text;
+    byId('aim').classList.toggle('near',!!near);
+    byId('use').classList.toggle('near',!!near);
   }
 }
-stage.onclick = () => interact(null);
-rangeButton.onclick = () => {
-  if (!canExplore()) return;
-  const shown = hotspots.classList.toggle('show-ranges');
-  rangeButton.setAttribute('aria-pressed', shown);
-};
-document.addEventListener('keydown', e => {
-  if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || !canExplore()) return;
-  if (e.code === 'KeyH') rangeButton.click();
-});
 
-function triggerMonsterTrap(room, origin) {
-  if (!canExplore() || room === 'skibiditoilet') return;
-  gameState.isJumpscarePlaying = true;
+function caught() {
+  if(!canExplore())return;
+  gameState.isJumpscarePlaying=true;
   gameState.livesLost++;
-  updateLivesDisplay();
-  highlight(null);
-  showToast('');
-  playArea.inert = true;
-  playEncounter(room, origin, () => {
-    playArea.inert = false;
-    gameState.isJumpscarePlaying = false;
-    resetIdleTimer();
-    if (gameState.livesLost >= gameState.maxStrikes) {
-      gameState.isGameOver = true;
+  releaseControls(); showToast('');
+  audio.stopSad();
+  playArea.inert=true;
+  // Face the actual attacker, keeping this passage as the attack backdrop.
+  player.a=Math.atan2(enemy.y-player.y,enemy.x-player.x);
+  view.draw(player,null,clock);
+  playEncounter(level.id,()=> {
+    gameState.isJumpscarePlaying=false;
+    playArea.inert=false;
+    updateLivesDisplay();
+    if(gameState.livesLost>=gameState.maxStrikes) {
+      gameState.isGameOver=true;
       audio.playGameOver();
       showEndScreen('gameover-layer');
+      return;
     }
+    enemy.reset();
+    sinceEntry=sprintTime=0;grace=12;
+    placePlayer();
+    view.draw(player,null,clock);
+    updateHud();
+    showToast('입구에서 정신을 차렸다. 소지품은 그대로다.');
   });
 }
 
+function stepWorld(dt) {
+  const input=readControls();
+  player.a+=input.turn*dt*2.27;
+  const running=input.run&&!winded&&stamina>0;
+  const moved=movePlayer(input.forward,input.strafe,dt,running);
+  const fast=running && moved>.001;
+  if(moved>0) {
+    walkDistance+=moved;
+    if(walkDistance>nextStep) {
+      audio.playPlayerStep(fast);
+      nextStep=walkDistance+(fast?.79:.71);
+    }
+  }
+  if(fast) sprintTime+=dt;
+  stamina=Math.min(1,Math.max(0,stamina+dt*(fast?-.23:.145)));
+  if(!stamina) winded=true;
+  if(stamina>.32) winded=false;
+  byId('stamina').style.opacity=stamina<1?1:0;
+  byId('stamina').firstElementChild.style.transform='scaleX('+stamina+')';
+  const flags=gameState.flags;
+  if(level.id==='restaurant' && player.x>12 && player.y>8 && !flags.restaurantToiletSoundPlayed) {
+    flags.restaurantToiletSoundPlayed=true;
+    audio.playGirlSad();
+  }
+  sinceEntry+=dt;
+  grace=Math.max(0,grace-dt);
+  const triggered=level.wake(flags)||sinceEntry>level.wait||sprintTime>4.5;
+  if(!enemy.active && !grace && triggered && sinceEntry>2) {
+    if(enemy.spawn(player)) lastStep=-2;
+    else grace=2;
+  }
+  let pressure=0;
+  if(enemy.active) {
+    if(enemy.update(dt,player,fast)) { caught();return; }
+    const dx=enemy.x-player.x,dy=enemy.y-player.y,d=Math.hypot(dx,dy);
+    const hunting=enemy.mode==='chase';
+    if(enemy.travel-lastStep>(hunting?.66:.77)) {
+      lastStep=enemy.travel;
+      const pan=(dy*Math.cos(player.a)-dx*Math.sin(player.a))/Math.max(.01,d);
+      const intensity=(enemy.visible?1:.58)*Math.min(1,1.95/(.6+d));
+      audio.playFootstep(encounters[roomMonsters[level.id]].kind,pan,intensity);
+    }
+    pressure=hunting?Math.max(.08,1-d/6):0;
+  }
+  exposure+=(pressure-exposure)*Math.min(1,dt*8);
+  byId('danger').style.opacity=reducedMotion.matches?0:exposure;
+  const bob=reducedMotion.matches?0:Math.sin(walkDistance*8.8)*(fast?.012:.005)+exposure*.004*Math.sin(clock*18);
+  view.draw(player,enemy,clock,bob);
+  updateHud();
+}
+
+let lastFrame=0,slowFrames=0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  if(!canExplore()) {lastFrame=now;return;}
+  const delta=now-lastFrame;
+  if(delta<1000/62) return;
+  lastFrame=now;
+  const dt=Math.min(.065,delta/1000);
+  clock+=dt;
+  const started=performance.now();
+  stepWorld(dt);
+  const cost=performance.now()-started;
+  slowFrames=cost>25?slowFrames+1:Math.max(0,slowFrames-1);
+  if(slowFrames>10 && view.quality>.5) {
+    view.quality*=.7;view.resize();slowFrames=0;
+  }
+}
+requestAnimationFrame(loop);
+window.addEventListener('resize',()=>{view.resize();if(level)view.draw(player,enemy,clock);});
+
 function showEndScreen(id) {
-  clearTimeout(exitWalkTimer);
+  freeMouse();releaseControls();
   audio.stopBGM();
   audio.stopSad();
   playArea.classList.add('hidden');
@@ -402,6 +337,7 @@ function resetGame() {
   closePuzzleModal();
   updateLivesDisplay();
   renderInventory();
+  level=null;
   changeRoom('B2');
   audio.resetEffects();
   audio.startBGM();

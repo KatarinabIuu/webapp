@@ -39,7 +39,7 @@ button:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px }
   overflow: hidden;
   background: #060605;
 }
-#play-area, .screen, #grain, .scanlines, #jumpscare-layer, #hotspots-container, .lens {
+#play-area, .screen, #grain, .scanlines, #jumpscare-layer, .lens {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -136,7 +136,7 @@ h1 img { width: 100%; filter: drop-shadow(0 4px 16px #0009) }
 .warning .icon { width: 17px; height: 17px }
 .tools { gap: 4px; bottom: calc(var(--inset) - 10px); right: calc(var(--inset) - 10px); z-index: 5 }
 .tools button { display: grid; place-items: center; width: 44px; height: 44px; color: #dfddd1; filter: drop-shadow(0 1px 2px #000) }
-.tools button:hover, #range-btn:hover { color: #fff; background: #f9f2d614 }
+.tools button:hover { color: #fff; background: #f9f2d614 }
 #help {
   padding: clamp(20px, 4vmin, 36px);
   width: min(90vw, 416px);
@@ -152,7 +152,7 @@ h1 img { width: 100%; filter: drop-shadow(0 4px 16px #0009) }
 #help p { color: #c3c1b6 }
 #help ul { padding: 16px 0; margin: 16px 0; border-block: 1px solid #ffffff24; list-style: none; display: grid; gap: 12px }
 #help li { display: flex; align-items: center; gap: 14px }
-#help li svg, .mini-pin { color: var(--amber) }
+#help li svg { color: var(--amber) }
 #help button { width: 100%; height: 44px; margin-top: 22px }
 #help::backdrop { background: #000b; backdrop-filter: blur(6px) }
 .ending { background: #060606; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4vmin; text-align: center }
@@ -165,20 +165,8 @@ h1 img { width: 100%; filter: drop-shadow(0 4px 16px #0009) }
 #gameclear-layer { background: radial-gradient(ellipse at top, #323023, #050605 75%) }
 #menu-btn { border: 1px solid #fff7 }
 
-/* The photo and all interactive geometry share one 3:2 coordinate system. */
 #play-area { display: grid; place-items: center }
-#surround { position: absolute; width: 100%; height: 100%; object-fit: cover; filter: blur(35px) brightness(.34); opacity: .85 }
-#scene-interactive-area {
-  outline: none;
-  width: min(100vw, 150vh);
-  width: min(100vw, 150dvh);
-  aspect-ratio: 3 / 2;
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  background: #090909;
-}
-#scene-bg { width: 100%; height: 100%; display: block; filter: brightness(1.23) }
+#scene-interactive-area { outline: none; overflow: hidden; isolation: isolate; background: #090909 }
 #scene-interactive-area::after {
   content: "";
   pointer-events: none;
@@ -196,11 +184,11 @@ h1 img { width: 100%; filter: drop-shadow(0 4px 16px #0009) }
   text-shadow: 0 1px 4px #000, 0 1px 12px #000;
 }
 #hud { top: 0; padding-top: var(--inset); padding-bottom: 7vh; background: linear-gradient(#0009, transparent) }
-.location, .health, #lives-container, .inventory, #inventory-slots, #range-btn { display: flex; align-items: center; gap: 12px }
+.location, .health, #lives-container, .inventory, #inventory-slots { display: flex; align-items: center; gap: 12px }
 .location { font-size: clamp(14px,2.15vmin,20px); font-weight: 700 }
 #room-code { font: bold 1.1em var(--mono); letter-spacing: .06em }
 #current-location-text { padding-left: 12px; border-left: 1px solid #fff6; font-size: .85em; letter-spacing: .08em }
-.health, #range-btn { color: #deddd3; letter-spacing: .04em; font-size: 13px; font-weight: 700 }
+.health { color: #deddd3; letter-spacing: .04em; font-size: 13px; font-weight: 700 }
 #lives-container { gap: 5px; transform: skewX(-10deg); filter: drop-shadow(0 1px 3px #000b) }
 #lives-container i { width: 9px; height: 19px; background: #ed5746; border: 1px solid #ff958744 }
 #lives-container .lost { background: #0008; border-color: #c7bdbb80 }
@@ -210,40 +198,7 @@ footer { padding-right: calc(var(--inset) + 98px); bottom: 0; padding-bottom: ca
 .slot:empty::after { content: "+"; font: 13px var(--mono); color: #fff6 }
 .slot:not(:empty) { background: #100f0dd9; border-color: #dcb77580; color: var(--amber); pointer-events: none }
 .slot span { position: absolute; bottom: calc(100% + 5px); font-size: 11px; color: var(--ink); width: max-content; text-shadow: 0 1px 6px #000, 0 0 3px #000 }
-#range-btn { min-height: 44px; pointer-events: auto; gap: 8px; padding: 0 10px; background: #0006; border: 1px solid #efe5ce45 }
-#range-btn[aria-pressed="true"] { background: #31220cce; border-color: #e8c37b; color: var(--amber) }
-kbd { font: bold 12px/18px var(--mono); border: 1px solid #fff6; width: 20px }
-#hotspots-container { z-index: 1; touch-action: manipulation }
-.spot, .outline { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
-.spot:focus-visible { outline: none }
-/* An object's real contour always wins over the extra touch padding of a nearby pin. */
-.outline { z-index: 1 }
-.outline polygon {
-  fill: currentColor;
-  fill-opacity: 0;
-  stroke: currentColor;
-  stroke-opacity: 0;
-  stroke-width: 1.5px;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-  pointer-events: fill;
-  transition: stroke-opacity .15s, fill-opacity .15s;
-}
-.pin { position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%); pointer-events: auto; width: 26px; height: 26px; border-radius: 100% }
-.pin-mark, .mini-pin { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 100%; border: 1px solid #f2efd5b8; background: #0006; box-shadow: 0 1px 4px #000a, 0 0 16px #ffffd521; transition: transform .14s }
-.pin-mark::before, .mini-pin::before { content: ""; width: 6px; height: 6px; border-radius: 100%; background: currentColor; box-shadow: 0 0 6px #fff9 }
-.mini-pin { margin: 0 2px }
-/* Keep the touch target live even when the marker itself is hidden. */
-#hotspots-container:not(.show-ranges) .spot:not(.back, .active) .pin-mark { opacity: 0 }
-.back .pin-mark { width: 32px; height: 32px; border-color: currentColor; background: #0c0b09ad }
-.back .pin-mark::before { display: none }
-.back .icon { stroke-width: 2.2 }
-.show-ranges .outline polygon { fill-opacity: .09; stroke-opacity: .76 }
-.show-ranges .spot, .spot.active { color: var(--amber) }
-.show-ranges .back, .back.active { color: #fcfff5 }
-.spot.active polygon { fill-opacity: .18; stroke-opacity: 1; stroke-width: 2px }
-.spot.active .pin-mark { background: var(--ink); color: #171610; transform: scale(1.12); box-shadow: 0 0 16px #fff6 }
-#spot-caption, #toast-notify {
+#toast-notify {
   position: absolute;
   z-index: 3;
   width: max-content;
@@ -260,11 +215,10 @@ kbd { font: bold 12px/18px var(--mono); border: 1px solid #fff6; width: 20px }
   text-align: center;
   word-break: keep-all;
 }
-#spot-caption { transform: translate(-50%,-100%); border-bottom: 1px solid var(--amber) }
+
 #toast-notify { bottom: 17%; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .18s; border-left: 2px solid var(--amber); padding: 9px 16px }
 #toast-notify.visible { opacity: 1 }
-#play-area.moving #scene-bg { opacity: .45; transition: opacity .15s }
-#play-area.moving #hotspots-container, #play-area.moving #spot-caption { visibility: hidden }
+
 #jumpscare-layer { z-index: 10; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #000 }
 #encounter { width: 100%; height: 100% }
 #jumpscare-img, #jumpscare-tint { display: none }
@@ -292,27 +246,20 @@ kbd { font: bold 12px/18px var(--mono); border: 1px solid #fff6; width: 20px }
 }
 
 @media (pointer: coarse) {
-  .pin { width: min(44px, 12.2vw); height: min(44px, 12.2vw) }
+
   kbd { display: none }
 }
 @media (max-width: 900px), (max-height: 540px) {
   .slot { width: 32px; height: 34px }
   #inventory-slots { gap: 3px }
-  #range-btn { font-size: 12px; padding: 0 6px; min-height: 36px; gap: 5px }
-  #range-btn kbd { display: none }
+
   footer { padding-bottom: calc(var(--inset) - 6px); padding-right: calc(var(--inset) + 84px) }
   .inventory { gap: 6px }
   .icon { width: 19px; height: 19px }
-  #spot-caption { font-size: 12px; padding: 3px 8px }
-  .back .pin-mark { width: 26px; height: 26px }
-  .pin-mark { width: 15px; height: 15px }
-  .pin-mark::before { width: 5px; height: 5px }
+
   #lives-container i { width: 7px; height: 15px }
   .health { font-size: 11px; gap: 8px }
   .tools { gap: 0 }
-}
-@media (max-width: 1040px) and (min-aspect-ratio: 6/5) and (max-aspect-ratio: 2/1) {
-  #scene-interactive-area { width: min(100vw, calc(150dvh - 105px)); transform: translateY(-22px) }
 }
 @media (max-width: 660px) {
   .warning { bottom: calc(var(--inset) + 60px); letter-spacing: 0 }
@@ -323,15 +270,6 @@ kbd { font: bold 12px/18px var(--mono); border: 1px solid #fff6; width: 20px }
   #current-location-text { padding-left: 8px }
   #lives-container { gap: 3px }
 }
-@media (max-aspect-ratio: 9/10) {
-  #hud, footer { background: transparent }
-  #hud { padding: 0 var(--inset); bottom: calc(50% + 33.34vw + 3.5dvh); top: auto }
-  footer { bottom: auto; top: calc(50% + 33.34vw + 3.5dvh); padding: 0 var(--inset) }
-  .slot span { bottom: auto; top: calc(100% + 5px) }
-  .slot { width: min(10vw, 42px); height: min(10vw, 42px) }
-  #scene-interactive-area { box-shadow: 0 0 48px #0009; transform: none; width: 100vw }
-  #toast-notify { bottom: 5px; font-size: 12px; padding: 6px 10px }
-}
 @media (max-height: 540px) {
   h1 { width: min(55vw, 103dvh); bottom: 58% }
   .menu { top: 58%; width: 158px; gap: 0 }
@@ -341,5 +279,5 @@ kbd { font: bold 12px/18px var(--mono); border: 1px solid #fff6; width: 20px }
 }
 @media (prefers-reduced-motion: reduce) {
   .lens::before { animation: none }
-  .outline polygon, .pin-mark, #toast-notify, #scene-bg { transition: none !important }
+
 }

@@ -1,0 +1,88 @@
+/* Full-frame viewfinder. The recording and contact indicators stay outside the reticle. */
+#scene-interactive-area, #world { position:absolute; inset:0; width:100%; height:100%; aspect-ratio:auto; transform:none; touch-action:none; }
+#scene-interactive-area { transition: opacity .15s; cursor:grab }
+#scene-interactive-area:active {cursor:grabbing}
+#scene-interactive-area::after { background:radial-gradient(ellipse at 50% 49%, transparent 39%, #08070330 73%, #030200b3 100%) }
+#play-area.moving #scene-interactive-area {opacity:.08}
+#play-area {background:#020201; --inset:calc(var(--edge) + 20px)}
+#hud {top:0;bottom:auto;padding:var(--inset) var(--inset) 8vh;align-items:flex-start;background:linear-gradient(#06050099,transparent)}
+#objective {position:absolute;top:calc(var(--inset) + 31px);left:var(--inset);font-size:clamp(12px,1.6vmin,15px);color:#f1e7c5;text-shadow:0 2px 5px #050400,0 0 12px #030200;pointer-events:none}
+#aim,#prompt,#danger,#stamina,#instructions {pointer-events:none}
+#danger {position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse,transparent 47%,#650400a8 100%)}
+#aim {width:5px;height:5px;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);border-radius:50%;background:var(--ink);box-shadow:0 0 4px 1px #0009}
+#aim.near {width:15px;height:15px;border:2px solid var(--amber);background:#1115}
+#prompt {position:absolute;z-index:2;top:calc(50% + 26px);left:50%;transform:translateX(-50%);font-size:14px;display:flex;align-items:center;gap:9px;white-space:nowrap;padding:8px 14px;color:#fff6d4;background:#0b0a06db;box-shadow:0 3px 12px #0004;border-bottom:1px solid #d2bc81}
+#prompt.far {color:#d7d5c8;background:#111b;font-size:12px;border-color:#ffffff34}
+#prompt.far kbd {display:none}
+kbd {padding:1px 4px;text-align:center;border-color:currentColor}
+#toast-notify {bottom:25%;top:auto}
+footer {padding:8vh calc(var(--inset) + 96px) calc(var(--inset) - 9px) var(--inset);top:auto;bottom:0;background:linear-gradient(transparent,#040300aa);gap:6px}
+.inventory {margin-right:auto}
+#inventory-slots .slot {min-width:32px;min-height:32px}
+.slot span {bottom:calc(100% + 6px);top:auto}
+#instructions {font-size:12px;color:#fff7dfce;letter-spacing:.025em;margin-right:auto}
+footer button {height:42px; min-width:42px; pointer-events:auto;display:flex;justify-content:center;align-items:center;gap:8px;font-size:13px;text-shadow:0 1px 5px #000;filter:drop-shadow(0 1px 3px #000)}
+footer button:hover {color:var(--amber)}
+#map-btn {padding-inline:6px}
+#map-btn kbd {color:#ddd;font-size:11px}
+#stamina {position:absolute;bottom:calc(var(--inset) + 50px);left:50%;transform:translateX(-50%);height:3px;width:min(180px,35vw);background:#17160da3;transition:opacity .25s;opacity:0}
+#stamina i {display:block;background:#ebd9a9;transform-origin:left center;height:100%}
+#pad,#run,#use {display:none;touch-action:none}
+#atlas {background:#161813;color:#edead5;padding:clamp(14px,3vmin,27px);width:min(690px,94vw);max-width:none;max-height:94dvh;border:1px solid #95907978;box-shadow:0 8px 100px #000c}
+#atlas::backdrop {background:#060804c9;backdrop-filter:blur(4px)}
+.atlas-head,.atlas-bottom {display:flex;align-items:center;justify-content:space-between}
+.atlas-head h2 {margin:0;font-size:19px}
+.atlas-head span {font:12px var(--mono);letter-spacing:.16em;color:#bcb89c}
+#map-goal {font-size:13px;color:var(--amber);margin:12px 0 18px}
+.blueprint {display:flex;align-items:center;gap:20px;padding-block:14px;border-block:1px solid #fff2}
+#plan {width:min(56%,50dvh);aspect-ratio:1;background:#0d100d}
+#places {display:grid;list-style:none;padding:0;margin:0;gap:10px;font-size:13px}
+#places li {display:flex;align-items:center;gap:9px;word-break:keep-all}
+#places b {background:#d9cea3;color:#161813;min-width:19px;height:19px;text-align:center;font:700 13px/19px var(--mono)}
+#places .done {color:#9ebd97}
+#places .done b {background:#9ebd97}
+.atlas-bottom {margin-top:14px;font-size:13px;color:#fe7655}
+.atlas-bottom button {color:#fff4d7;min-height:40px;padding:6px 17px;border:1px solid #fff4}
+@media(max-width:1040px){#instructions{display:none}}
+@media(pointer:coarse), (max-width:640px) {
+  #play-area {--inset:calc(var(--edge) + 11px)}
+  #hud {padding-bottom:65px}
+  #objective {top:calc(var(--inset) + 27px);font-size:12px}
+  #instructions,#prompt kbd,#map-btn kbd,.inventory>.icon{display:none}
+  #play-area:not(.hidden) ~ .tools {right:calc(var(--inset) - 4px);bottom:calc(var(--inset) - 10px)}
+  footer {padding-right:calc(var(--inset) + 85px);gap:0}
+  #pad, #run, #use {display:grid;place-items:center;position:absolute;border:1px solid #fff8;border-radius:50%;background:#10100854;color:#fffef2;font-size:13px;text-shadow:0 1px 3px black;box-shadow:inset 0 0 18px #0003;bottom:calc(var(--inset) + 62px)}
+  #pad {width:clamp(88px,23vmin,126px);aspect-ratio:1;left:var(--inset)}
+  #pad i {width:43%;aspect-ratio:1;border:1px solid #fff8;border-radius:50%;background:#dddcca62;pointer-events:none}
+  #use {width:66px;height:66px;right:var(--inset);font-weight:700}
+  #use.near, #run[aria-pressed=true] {background:#c9b6809c;border-color:var(--amber)}
+  #run {width:53px;height:53px;right:calc(var(--inset) + 74px);font-size:11px;bottom:calc(var(--inset) + 97px)}
+  #toast-notify{top:23%;bottom:auto;font-size:12px;padding:5px 9px}
+  #stamina {bottom:calc(var(--inset) + 36px);width:25vw}
+  .slot span {font-size:10px}
+  #inventory-slots .slot {width:31px;height:31px}
+  .blueprint{gap:10px}
+  #places {gap:7px;font-size:12px}
+  #places li{gap:5px}
+  #places b{font-size:11px;min-width:16px;height:16px;line-height:16px}
+}
+@media(max-width:540px){
+  .blueprint{display:grid;grid-template-columns:1fr}
+  #places{grid-template-columns:1fr 1fr}
+  #plan{width:min(100%,43dvh);margin:auto}
+  .health{font-size:0;gap:0}
+  .inventory{gap:1px}
+  .slot span{font-size:10px}
+  #prompt {font-size:12px}
+  #map-btn{padding:0}
+}
+@media(max-height:490px){
+  #objective{font-size:11px}
+  #run{bottom:calc(var(--inset) + 72px)}
+  #pad,#use{bottom:calc(var(--inset) + 55px)}
+  #atlas{padding:10px 16px}
+  #map-goal,.atlas-bottom{margin:5px 0}
+  .blueprint{padding:6px 0}
+  #places{gap:4px;font-size:11px}
+  #plan{width:49dvh}
+}

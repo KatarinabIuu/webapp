@@ -5,6 +5,7 @@ let puzzleEntry = '';
 let puzzleResetTimer = null;
 
 function openPuzzleDialog(title, tag, contents) {
+  freeMouse();
   puzzleEntry = '';
   puzzleCard.innerHTML = `
     <div class="puzzle-heading">
@@ -23,7 +24,7 @@ function closePuzzleModal() {
   puzzleResetTimer = null;
   puzzleDialog.close();
   window.gameState.isModalOpen = false;
-  resetIdleTimer();
+  releaseControls();
 }
 
 puzzleDialog.addEventListener('click', event => event.stopPropagation());
@@ -96,23 +97,23 @@ function handleB2Breaker() {
 function handleB2Door() {
   if (!window.gameState.flags.b2PowerOn) {
     audio.playClick();
-    showToast('잠겨 있다.');
+    showToast('배전반에서 전원을 올려야 한다.');
     return;
   }
   audio.playDoorOpen();
-  scheduleRoom('B2_open', 300);
+  scheduleRoom('B1', 300);
 }
 
 function handleB1BossDoor() {
   const flags = window.gameState.flags;
   if (!flags.b1RoomPuzzleSolved || !flags.b1RightLeverFound) {
     audio.playClick();
-    showToast('잠겨 있다.');
+    showToast('제어반 전원과 비상 레버가 필요하다.');
     return;
   }
   flags.b1BossDoorUnlocked = true;
   audio.playDoorOpen();
-  scheduleRoom('library_boss', 250);
+  scheduleRoom('library', 250);
 }
 
 function openB1ClueModal() {
@@ -204,12 +205,13 @@ function clearLockerNum() {
 function handleLibraryBossBook() {
   window.gameState.flags.libraryBossClueFound = true;
   audio.playPageFlip();
-  showToast('“서재 왼쪽 책장 맨 아래, 검은 책 뒤를 봐.”');
+  showToast('“서재 서쪽 벽, 검은 책 뒤를 봐.”');
 }
 
 function handleLibrarySecretShelf() {
   const flags = window.gameState.flags;
   if (!flags.libraryBossClueFound || flags.libraryKeyFound) {
+    showToast(flags.libraryKeyFound ? "책 뒤는 비어 있다." : "먼저 책상 위의 책을 읽어 보자.");
     audio.playClick();
     return;
   }
@@ -222,7 +224,7 @@ function handleLibrarySecretShelf() {
 function handleLibraryDoor() {
   if (!window.gameState.flags.libraryKeyFound) {
     audio.playClick();
-    showToast('잠겨 있다.');
+    showToast('서재 어딘가에 열쇠가 있다.');
     return;
   }
   window.gameState.flags.libraryDoorOpen = true;
@@ -231,6 +233,7 @@ function handleLibraryDoor() {
 }
 
 function openVendingPuzzle() {
+  gameState.flags.vendingMachineSolved = true;
   audio.playClick();
   openPuzzleDialog('자판기 관리 일지', 'VENDING LOG', `
     <p>자판기 배출구에서 찢어진 쪽지가 떨어졌다.</p>
@@ -272,16 +275,6 @@ function clearKeypadNum() {
   clearPuzzleEntry();
 }
 
-function handleGoToRestaurantToilet() {
-  if (!window.gameState.flags.restaurantToiletSoundPlayed) {
-    window.gameState.flags.restaurantToiletSoundPlayed = true;
-    audio.playGirlSad();
-  } else {
-    audio.playWalking();
-  }
-  scheduleRoom('restaurant_toilet', 200);
-}
-
 function handleToiletMirror() {
   if (!window.gameState.flags.toiletMirrorBroken) {
     window.gameState.flags.toiletMirrorBroken = true;
@@ -317,7 +310,7 @@ function handleFinalExitDoor() {
   const flags = window.gameState.flags;
   if (!flags.exitBreakerPulled || !flags.toiletKeycardFound) {
     audio.playClick();
-    showToast('잠겨 있다.');
+    showToast(flags.toiletKeycardFound ? '소화전의 비상 전원을 내려야 한다.' : '식당 화장실에 키카드가 있다.');
     return;
   }
   window.gameState.isGameClear = true;

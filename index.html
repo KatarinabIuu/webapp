@@ -9,12 +9,18 @@
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./puzzles.css">
   <script defer src="./sound.js"></script>
-  <script defer src="./room-targets.js"></script>
+  <link rel="stylesheet" href="./explore.css">
+  <script defer src="./materials.js"></script>
+  <script defer src="./fixtures.js"></script>
+  <script defer src="./stalker.js"></script>
+  <script defer src="./renderer.js"></script>
   <script defer src="./puzzles.js"></script>
   <script defer src="./basement.js"></script>
   <script defer src="./pursuit.js"></script>
   <script defer src="./encounters.js"></script>
+  <script defer src="./levels.js"></script>
   <script defer src="./game.js"></script>
+  <script defer src="./controls.js"></script>
 </head>
 <body>
   <svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -34,26 +40,30 @@
   </svg>
   <div id="game-container">
     <div id="play-area" class="hidden">
-      <img id="surround" alt="" src="./B2.jpg">
-      <main id="scene-interactive-area" tabindex="-1" aria-label="방 탐색">
-        <img id="scene-bg" src="./B2.jpg" alt="" draggable="false">
-        <div id="hotspots-container"></div>
-        <div id="spot-caption" hidden></div>
+      <main id="scene-interactive-area" tabindex="-1" aria-label="1인칭 구역 탐색">
+        <canvas id="world"></canvas>
+        <div id="danger"></div>
+        <div id="aim"></div>
+        <div id="prompt" hidden><kbd>E</kbd><span></span></div>
         <div id="toast-notify" role="status" aria-live="polite"></div>
       </main>
       <header id="hud">
         <div class="location"><span class="rec-dot"></span><span id="room-code"></span><span id="current-location-text" aria-live="polite"></span></div>
         <div class="health">남은 목숨<div id="lives-container" role="img"></div></div>
       </header>
+      <div id="objective"></div>
+      <div id="stamina"><i></i></div>
+      <div id="pad" aria-label="이동 조이스틱"><i></i></div>
+      <button id="run" aria-pressed="false">달리기</button>
+      <button id="use">조사</button>
       <footer>
         <div class="inventory">
           <svg class="icon" aria-hidden="true"><use href="#bag"/></svg>
           <div id="inventory-slots" aria-label="소지품"></div>
         </div>
-        <button id="range-btn" aria-pressed="false" aria-keyshortcuts="H">
-          <svg class="icon" aria-hidden="true"><use href="#target"/></svg>
-          <span>범위 표시</span><kbd>H</kbd>
-        </button>
+        <div id="instructions">W A S D 이동　·　드래그 회전　·　L 마우스 시점　·　E 조사　·　Shift 달리기</div>
+        <button id="map-btn"><svg class="icon" viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>지도<kbd>M</kbd></button>
+        <button id="pause-btn" title="일시 정지" aria-label="일시 정지"><svg class="icon" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3"/></svg></button>
       </footer>
     </div>
 
@@ -62,7 +72,7 @@
       <div class="lens"></div>
       <h1><img src="./wordmark.svg" alt="THE ROOMS" draggable="false"></h1>
       <div class="menu">
-        <button id="start-btn" class="primary"><span class="play-icon"></span>게임 시작</button>
+        <button id="start-btn" class="primary"><span class="play-icon"></span>탐색 시작</button>
         <button id="help-btn">플레이 방법</button>
       </div>
       <div class="recording"><span class="rec-dot"></span>REC</div>
@@ -96,15 +106,21 @@
       <canvas id="encounter"></canvas>
     </div>
     <dialog id="puzzle-modal" aria-label="퍼즐"><div id="puzzle-card"></div></dialog>
+    <dialog id="atlas" aria-labelledby="map-name">
+      <div class="atlas-head"><h2 id="map-name"></h2><span>FLOOR PLAN</span></div>
+      <div id="map-goal"></div>
+      <div class="blueprint"><canvas id="plan"></canvas><ol id="places"></ol></div>
+      <div class="atlas-bottom"><span>●　현재 위치</span><button id="map-close">돌아가기</button></div>
+    </dialog>
     <dialog id="help" aria-labelledby="help-title">
       <h2 id="help-title">플레이 방법</h2>
-      <p>단서를 모으고 퍼즐을 풀어 출구를 찾으세요.</p>
+      <p>다섯 구역에서 단서를 찾고 마지막 비상문을 여세요.</p>
       <ul>
-        <li><span class="mini-pin"></span>방 안의 물건을 눌러 조사하고 문이나 통로를 눌러 이동하세요.</li>
-        <li><svg class="icon"><use href="#back"/></svg>아래쪽 화살표를 누르면 이전 구역으로 돌아갑니다.</li>
-        <li><svg class="icon"><use href="#target"/></svg>‘범위 표시’ 또는 H 키로 누를 수 있는 곳을 확인하세요.</li>
+        <li>WASD로 이동하고 화면을 드래그하거나 좌우 방향키로 돌아보세요. Shift를 누르면 달립니다. L 키로 마우스 시점을 켜고 Esc로 해제할 수 있습니다.</li>
+        <li>가까운 사물을 클릭하거나 정면에 두고 E 키로 조사하세요. M 키를 누르면 지도가 열립니다.</li>
+        <li>터치 화면에서는 왼쪽 조이스틱으로 이동하고, 오른쪽을 쓸어 시선을 돌리세요.</li>
       </ul>
-      <p>한곳에 오래 머물수록 위험해집니다. 몬스터와 다섯 번 마주치면 처음부터 다시 시작합니다.</p>
+      <p>전원을 켜거나 물건을 조사하면 무언가 깨어납니다. 발소리를 들었다면 뛰어서 거리를 벌리고, 모퉁이를 돈 뒤 조용히 걸으세요. 다섯 번 잡히면 게임이 끝납니다.</p>
       <form method="dialog"><button class="primary">닫기</button></form>
     </dialog>
   </div>
