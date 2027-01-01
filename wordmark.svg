@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 729 160" fill="#f1f0dc">
+  <title>THE ROOMS</title>
+  <defs>
+    <filter id="tape" x="-5%" y="-10%" width="110%" height="120%" color-interpolation-filters="sRGB">
+      <feTurbulence baseFrequency=".028 .55" numOctaves="2" seed="55" result="lines"/>
+      <feDisplacementMap in="SourceGraphic" in2="lines" scale="3" xChannelSelector="R" yChannelSelector="G" result="worn"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".58 .86" numOctaves="3" seed="10"/>
+      <feColorMatrix values="0 0 0 0 .07  0 0 0 0 .07  0 0 0 0 .05  3.7 0 0 0 -2.12"/>
+      <feComposite in2="worn" operator="atop"/>
+    </filter>
+    <path id="o" fill-rule="evenodd" d="M0 23Q0 -2 35 -2T70 23V117Q70 142 35 142T0 117ZM28 25V115Q28 122 35 122T42 115V25Q42 18 35 18T28 25Z"/>
+    <g id="type">
+      <path d="M0 0H68V24H48V140H20V24H0ZM81 0H109V55H124V0H152V140H124V80H109V140H81ZM168 0H229V24H196V55H225V79H196V116H230V140H168Z"/>
+      <path fill-rule="evenodd" d="M283 0H325Q353 0 353 24V49Q353 65 339 69Q353 73 353 89V124L355 140H326L325 123V91Q325 81 318 81H311V140H283ZM311 22V60H317Q325 60 325 52V29Q325 22 317 22Z"/>
+      <use href="#o" x="368"/><use href="#o" x="453"/>
+      <path d="M538 0H575L586 83L597 0H634V140H610V53L597 140H575L562 53V140H538Z"/>
+      <path d="M717 49H690V27Q690 18 683 18T676 27V36Q676 46 690 58L706 73Q718 86 718 99V116Q718 142 683 142T648 116V92H676V114Q676 122 683 122T690 114V105Q690 94 678 84L661 67Q649 56 649 42V24Q649 -2 683 -2T717 24Z"/>
+    </g>
+  </defs>
+  <g transform="translate(6 10)">
+    <use href="#type" x="1.7" fill="#8d2217"/>
+    <use href="#type" x="-1.1" fill="#6ba5a4" opacity=".6"/>
+    <use href="#type" filter="url(#tape)"/>
+    <path d="M0 94H245M349 35H715M17 44H206M528 103H716" stroke="#191713" stroke-width=".8" opacity=".6"/>
+  </g>
+</svg>
