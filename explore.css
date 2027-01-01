@@ -86,3 +86,12 @@ footer button:hover {color:var(--amber)}
   #places{gap:4px;font-size:11px}
   #plan{width:49dvh}
 }
+
+.atlas-bottom b {color:#f5c153;font-size:13px}
+.concealed :is(#pad,#run,#stamina,#aim,#danger,#instructions,.inventory) {display:none}
+.concealed footer {justify-content:flex-end}
+.concealed #prompt {top:auto;bottom:13%;background:#080806af;border:1px solid #c2ae794d}
+@media(pointer:coarse),(max-width:640px) {
+  .concealed #prompt {display:none}
+  .atlas-bottom,.atlas-bottom b {font-size:11px}
+}

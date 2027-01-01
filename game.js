@@ -30,7 +30,7 @@ const roomMonsters = {
   restaurant:'./restaurant_ntt.png', EXIT:'./EXIT_ntt.png'
 };
 const preloadedImages = {};
-for(const file of new Set([...Object.values(roomMonsters), ...Object.values(strideSheets), ...Object.values(directionSheets)])) {
+for(const file of new Set([...Object.values(roomMonsters), ...Object.values(strideSheets), ...Object.values(directionSheets), ...Object.values(captureSheets)])) {
   const img=new Image();
   img.src=file;
   img.decode?.().catch(()=>{});
@@ -156,6 +156,7 @@ function placePlayer(from) {
 }
 
 function changeRoom(id) {
+  if(shelter)leaveShelter(true);
   const from=level?.id;
   clearTimeout(roomTimer); roomTimer=null;
   gameState.currentRoom=id;
@@ -196,6 +197,10 @@ function movePlayer(forward,strafe,seconds,running) {
 const useRange=1.72;
 function interact(ratio=.5,row=null) {
   if(!canExplore())return;
+  if(shelter) {
+    if(clock-shelter.entered>.38)leaveShelter();
+    return;
+  }
   const picked=view.pick(ratio,row);
   if(!picked) return;
   const {item,distance}=picked;
@@ -206,6 +211,7 @@ function interact(ratio=.5,row=null) {
 }
 
 function updateHud() {
+  if(shelter)return;
   const goal=level.goal(gameState.flags);
   if(goal!==previousGoal) {
     previousGoal=goal;
@@ -220,11 +226,14 @@ function updateHud() {
     byId('prompt').querySelector('span').textContent=text;
     byId('aim').classList.toggle('near',!!near);
     byId('use').classList.toggle('near',!!near);
+    byId('use').textContent=near&&hit.item.hide?'숨기':'조사';
   }
 }
 
 function caught() {
   if(!canExplore())return;
+  const pulled=shelter?.spot.kind;
+  if(pulled)leaveShelter(true);
   gameState.isJumpscarePlaying=true;
   gameState.captures++;
   freeMouse();
@@ -235,16 +244,20 @@ function caught() {
   player.a=Math.atan2(enemy.y-player.y,enemy.x-player.x);
   view.draw(player,null,clock);
   playEncounter(level.id,escaped=> {
-    gameState.isJumpscarePlaying=false;
-    playArea.inert=false;
     if(!escaped) gameState.livesLost++;
     updateLivesDisplay();
     if(gameState.livesLost>=gameState.maxStrikes) {
       gameState.isGameOver=true;
-      audio.playGameOver();
-      showEndScreen('gameover-layer');
+      playLastFeed(level.id,()=>{
+        gameState.isJumpscarePlaying=false;
+        playArea.inert=false;
+        audio.playGameOver();
+        showEndScreen('gameover-layer');
+      });
       return;
     }
+    gameState.isJumpscarePlaying=false;
+    playArea.inert=false;
     enemy.reset();
     sinceEntry=sprintTime=exposure=0;
     grace=escaped?7:12;
@@ -257,14 +270,14 @@ function caught() {
     view.draw(player,null,clock);
     updateHud();
     showToast(escaped?'놈이 물러났다. 지금 도망쳐야 한다.':'입구에서 정신을 차렸다. 소지품은 그대로다.');
-  });
+  },pulled);
 }
 
 function stepWorld(dt) {
   const input=readControls();
   player.a+=input.turn*dt*2.27;
-  const running=input.run&&!winded&&stamina>0;
-  const moved=movePlayer(input.forward,input.strafe,dt,running);
+  const running=!shelter&&input.run&&!winded&&stamina>0;
+  const moved=shelter?0:movePlayer(input.forward,input.strafe,dt,running);
   const fast=running && moved>.001;
   if(moved>0) {
     walkDistance+=moved;
@@ -287,15 +300,15 @@ function stepWorld(dt) {
   sinceEntry+=dt;
   grace=Math.max(0,grace-dt);
   const triggered=level.wake(flags)||sinceEntry>level.wait||sprintTime>4.5;
-  if(!enemy.active && !grace && triggered && sinceEntry>2) {
+  if(!shelter && !enemy.active && !grace && triggered && sinceEntry>2) {
     if(enemy.spawn(player)) lastStep=-2;
     else grace=2;
   }
   let pressure=0;
   if(enemy.active) {
-    if(enemy.update(dt,player,fast)) { caught();return; }
+    if(shelter?enemy.updateHidden(dt):enemy.update(dt,player,fast)) { caught();return; }
     const dx=enemy.x-player.x,dy=enemy.y-player.y,d=Math.hypot(dx,dy);
-    const hunting=enemy.mode==='chase';
+    const hunting=enemy.mode==='chase'||enemy.mode==='extract';
     const kind=encounters[roomMonsters[level.id]].kind;
     const step=Math.floor(stepNumber(kind,enemy.travel));
     if(step!==lastStep) {
@@ -308,6 +321,7 @@ function stepWorld(dt) {
   }
   exposure+=(pressure-exposure)*Math.min(1,dt*8);
   byId('danger').style.opacity=reducedMotion.matches?0:exposure;
+  if(shelter){drawShelter();return;}
   const bob=reducedMotion.matches?0:Math.sin(walkDistance*8.8)*(fast?.012:.005)+exposure*.004*Math.sin(clock*18);
   view.draw(player,enemy,clock,bob);
   updateHud();
@@ -331,7 +345,7 @@ function loop(now) {
   }
 }
 requestAnimationFrame(loop);
-window.addEventListener('resize',()=>{view.resize();if(level)view.draw(player,enemy,clock);});
+window.addEventListener('resize',()=>{view.resize();if(shelter)drawShelter();else if(level)view.draw(player,enemy,clock);});
 
 function showEndScreen(id) {
   freeMouse();releaseControls();

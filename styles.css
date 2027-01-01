@@ -224,6 +224,13 @@ footer { padding-right: calc(var(--inset) + 98px); bottom: 0; padding-bottom: ca
   position: absolute; inset: 0; content: ""; background: #030202;
   z-index: 5; opacity: var(--blackout,0); pointer-events: none;
 }
+#skip-feed {
+  position:absolute;bottom:max(5.8%,env(safe-area-inset-bottom));right:3%;
+  padding:12px;color:#f3f1dfcf;font-size:13px;text-shadow:0 1px 3px #000;
+  min-height:44px;
+}
+#skip-feed:hover {color:white;background:#090b0999}
+#skip-feed kbd {margin-left:6px;border:1px solid #ebe6cc77}
 #encounter { width: 100%; height: 100% }
 #jumpscare-img, #jumpscare-tint { display: none }
 #jumpscare-img.js-img-skibidi { display: block; filter: contrast(1.25) brightness(1.1) drop-shadow(0 0 35px #000f) }

@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./explore.css">
   <script defer src="./materials.js"></script>
   <script defer src="./fixtures.js"></script>
+  <script defer src="./hideart.js"></script>
   <script defer src="./stalker.js"></script>
   <script defer src="./renderer.js"></script>
   <script defer src="./puzzles.js"></script>
@@ -20,8 +21,13 @@
   <link rel="stylesheet" href="./struggle.css">
   <script defer src="./struggle.js"></script>
   <script defer src="./directions.js"></script>
+  <script defer src="./hands.js"></script>
+  <script defer src="./capture.js"></script>
+  <script defer src="./swallow.js"></script>
+  <script defer src="./last-feed.js"></script>
   <script defer src="./encounters.js"></script>
   <script defer src="./levels.js"></script>
+  <script defer src="./shelter.js"></script>
   <script defer src="./game.js"></script>
   <script defer src="./controls.js"></script>
 </head>
@@ -109,13 +115,14 @@
       <canvas id="encounter"></canvas>
       <canvas id="bleed" hidden aria-hidden="true"></canvas>
       <button id="resist" type="button" hidden></button>
+      <button id="skip-feed" type="button" hidden>건너뛰기 <kbd>Esc</kbd></button>
     </div>
     <dialog id="puzzle-modal" aria-label="퍼즐"><div id="puzzle-card"></div></dialog>
     <dialog id="atlas" aria-labelledby="map-name">
       <div class="atlas-head"><h2 id="map-name"></h2><span>FLOOR PLAN</span></div>
       <div id="map-goal"></div>
       <div class="blueprint"><canvas id="plan"></canvas><ol id="places"></ol></div>
-      <div class="atlas-bottom"><span>●　현재 위치</span><button id="map-close">돌아가기</button></div>
+      <div class="atlas-bottom"><span>● 현재 위치　<b>∥ 은신처</b></span><button id="map-close">돌아가기</button></div>
     </dialog>
     <dialog id="help" aria-labelledby="help-title">
       <h2 id="help-title">플레이 방법</h2>
@@ -126,6 +133,7 @@
         <li>터치 화면에서는 왼쪽 조이스틱으로 이동하고, 오른쪽을 쓸어 시선을 돌리세요.</li>
       </ul>
       <p>전원을 켜거나 물건을 조사하면 무언가 깨어납니다. 발소리를 들었다면 뛰어서 거리를 벌리고, 모퉁이를 돈 뒤 조용히 걸으세요.</p>
+      <p>노란 테이프가 붙은 사물함과 책상에 가까이 가서 E 키나 조사 버튼으로 숨으세요. 다시 누르면 나옵니다. 괴물이 숨는 모습을 봤다면 안까지 쫓아옵니다.</p>
       <p>잡히면 3.5초 안에 스페이스바나 화면의 저항 버튼을 연타하세요. 잡힐수록 저항하기 어려워지고 다섯 번째부터는 벗어날 수 없습니다. 실패하면 목숨을 하나 잃습니다. 목숨은 세 개입니다.</p>
       <form method="dialog"><button class="primary">닫기</button></form>
     </dialog>

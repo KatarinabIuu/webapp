@@ -1,32 +1,18 @@
-// Impact keys: ms from hit, size, lateral motion, vertical motion, roll, hand reach.
 const encounters = {
-  './B_ntt.png': {
-    focus: [.5,.32],
-    kind: 'basement',
-    poses: [[0,2.36,0,.03,-7,.86], [110,2.03,-.032,.04,1,.37], [410,2.24,.035,-.01,7,.72], [645,2.75,0,.02,-3,1], [840,3.6,0,0,-1,1]]
-  },
-  './library_ntt.png': {
-    focus: [.438,.205],  color: 'saturate(.46) contrast(1.42) brightness(.94)',
-    kind: 'library',
-    poses: [[0,2.46,-.08,0,-17,1], [170,1.87,-.105,.018,-12,.82], [385,1.96,-.05,.04,-12,.19], [485,2.48,.06,.035,16,.15], [720,2.56,.04,.02,11,.28], [960,3.1,-.012,.05,-6,1]],
-    limbs: [[342,139,1,'M352 100 L347 81 356 18 453 43 456 256 308 201 298 181 C282 186 269 185 253 194 Q257 182 267 178 Q271 168 294 165 Q307 155 323 139 Q339 134 352 100Z']]
-  },
-  './restaurant_ntt.png': {
-    focus: [.497,.433],  color: 'saturate(.57) sepia(.25) contrast(1.4) brightness(.94)',
-    kind: 'restaurant',
-    poses: [[0,2.03,0,-.02,5,1], [155,1.43,-.02,.015,-3,.53], [410,1.65,.015,.025,-5,.79], [540,2.23,.015,.01,1,1], [780,3.11,0,.02,0,1]],
-    limbs: [
-      [76,255,-1,'M0 90 L132 91 137 202 Q175 206 174 222 Q173 237 153 247 L156 234 Q128 232 112 245 L96 255 Q103 291 83 316 L0 301Z'],
-      [402,255, 1,'M480 87 L338 95 337 201 Q297 202 296 217 Q292 234 318 245 L313 231 Q345 230 379 253 L383 314 480 306Z']
-    ]
-  },
-  './EXIT_ntt.png': {
-    focus: [.423,.26],  color: 'saturate(.42) sepia(.28) contrast(1.47) brightness(.86)',
-    kind: 'exit',
-    poses: [[0,2.18,-.135,.03,-10,1], [135,1.78,-.12,-.015,-6,.67], [320,2.05,-.055,-.02,2,.21], [466,2.59,0,.04,9,.17], [660,3.15,-.10,.015,-4,1]],
-    limbs: [[337,195,1,'M302 93 L285 5 480 0 480 300 302 266 254 263 C232 281 218 298 192 283 Q162 249 224 226 Q284 212 294 162Z']]
-  }
+  './B_ntt.png':{kind:'basement'},
+  './library_ntt.png':{kind:'library'},
+  './restaurant_ntt.png':{kind:'restaurant'},
+  './EXIT_ntt.png':{kind:'exit'}
 };
+
+// Time from initial impact, lateral wrench, lift, strength of hold.
+const holdMotion=[
+  [0,-.87,.32,.86],[206,-.58,.92,.34],[358,.14,.28,.45],[457,.92,-.52,.83],
+  [731,.51,-.16,.23],[881,.09,.24,.5],[1030,-.17,.06,1],[1245,-.21,.3,.76],
+  [1460,.66,.8,.21],[1760,.93,-.61,.77],[2010,-.59,-.32,.22],[2130,-.8,.45,1],
+  [2390,-.19,.19,.32],[2560,.75,-.73,.54],[2810,.65,.12,.13],[3050,-.12,.09,1],
+  [3320,.09,.62,.57],[3650,-.11,.14,.76],[3880,0,.12,1]
+];
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
 function ramp(t, a, b) {
@@ -49,96 +35,8 @@ function makeSurface(width, height) {
   return surface.getContext('2d');
 }
 
-// Split foreground claws from the original sprite, retaining an overlap at the shoulder.
-// Grade once per encounter. No per-frame pixel reads or large CSS blur filters.
-let preparedFile, preparedEntity;
-function prepareEntity(file) {
-  if (preparedFile === file) return preparedEntity;
-  const image = preloadedImages[file], profile = encounters[file];
-  const size = image.naturalWidth;
-  const base = makeSurface(size, size);
-  base.filter = profile.color;
-  base.drawImage(image,0,0);
-  base.filter = 'none';
-  if (profile === encounters['./restaurant_ntt.png']) {
-    // The source ends at the knees. Let the lower silhouette disappear behind the counter.
-    base.globalCompositeOperation = 'destination-in';
-    const hem = base.createLinearGradient(0,size*.78,0,size);
-    hem.addColorStop(0,'black');
-    hem.addColorStop(1,'transparent');
-    base.fillStyle = hem;
-    base.fillRect(0,0,size,size);
-    base.globalCompositeOperation = 'source-over';
-  }
-  const limbs = profile.limbs.map(([x,y,side,path]) => {
-    const arm = makeSurface(size, size);
-    arm.scale(size/480,size/480);
-    const matte = new Path2D(path);
-    arm.drawImage(base.canvas,0,0,480,480);
-    arm.globalCompositeOperation = 'destination-in';
-    arm.filter = 'blur(6px)';
-    arm.fill(matte);
-    return {x,y,side,matte,image:arm.canvas};
-  });
-  base.scale(size/480,size/480);
-  base.globalCompositeOperation = 'destination-out';
-  for (const limb of limbs) {
-    base.save();
-    base.filter = 'blur(9px)';
-    const edge = base.createRadialGradient(limb.x,limb.y,68,limb.x,limb.y,94);
-    edge.addColorStop(0,'transparent');
-    edge.addColorStop(1,'black');
-    base.fillStyle = edge;
-    base.fill(limb.matte);
-    base.restore();
-  }
-  preparedFile = file;
-  preparedEntity = {body:base.canvas,limbs};
-  return preparedEntity;
-}
-
-// Warm only the current room's creature, including the first one on the title screen.
-function warmEncounter(room) {
-  const file = roomMonsters[room];
-  if (!encounters[file] || preparedFile === file) return;
-  const image = preloadedImages[file];
-  const warm = () => {
-    if (roomMonsters[gameState.currentRoom] !== file || !image.naturalWidth) return;
-    if (encounters[file].kind === 'basement') {
-      drawBasementCrawl(makeSurface(1,1),image,0,0);
-    } else prepareEntity(file);
-  };
-  if (image.complete) {
-    if (window.requestIdleCallback) requestIdleCallback(warm, {timeout: 400});
-    else setTimeout(warm, 30);
-  } else image.addEventListener('load',warm,{once:true});
-}
-
-function drawEntity(ctx, parts, file, size, reach, t) {
-  ctx.save();
-  ctx.scale(size/480,size/480);
-  ctx.drawImage(parts.body,0,0,480,480);
-  for (const {x,y,side,image} of parts.limbs) {
-    ctx.save();
-    ctx.translate(x,y);
-    const swing = Math.sin(t*.011+side*1.3);
-    if (file === './restaurant_ntt.png') {
-      ctx.rotate(-side*(.025*swing+.24*reach));
-      ctx.scale(1+.16*reach,1+.2*reach);
-    } else {
-      // Stagger the hand and shoulder so the palm crosses the lens first.
-      ctx.translate(-reach*(file === './EXIT_ntt.png' ? 24 : 29),reach*6);
-      ctx.rotate(.095*reach+.02*swing);
-      ctx.scale(1+.45*reach,1+.45*reach);
-    }
-    ctx.drawImage(image,-x,-y,480,480);
-    ctx.restore();
-  }
-  ctx.restore();
-}
-
-function createEncounterFrame(room,reduced) {
-  const file=roomMonsters[room],profile=encounters[file],sprite=preloadedImages[file];
+function createEncounterFrame(room,reduced,pulled) {
+  const file=roomMonsters[room],profile=encounters[file],kind=profile.kind;
   const canvas=byId('encounter'),ctx=canvas.getContext('2d',{alpha:false});
   const photo=makeSurface(view.canvas.width,view.canvas.height);
   photo.drawImage(view.canvas,0,0);
@@ -175,82 +73,85 @@ function createEncounterFrame(room,reduced) {
     ctx.restore();
   }
   function frame({ms,pulse,count,escape,bite}) {
-    const hit=260, elapsed=ms-hit, t=reduced?220:elapsed;
-    const jab=age=>age<0||reduced?0:Math.exp(-age/140);
-    const jolt=Math.max(jab(elapsed),.79*jab(elapsed-1340),.85*jab(elapsed-2570),.5*pulse);
-    const shake=reduced?0:jolt*Math.sin(.055*ms);
-    const attack=reduced?1:ramp(ms,0,hit);
-    const zoom=1+(attack*.15+jolt*.06)*(1-escape);
+    const hit=pulled?-190:214, t=reduced?230:ms-hit;
+    const pulling=ms<0, out=pulling?ramp(ms,-570,-46):1;
+    const jab=age=>age<0||reduced?0:Math.exp(-age/157);
+    const jolt=Math.max(jab(t),.87*jab(t-1030),.76*jab(t-2130),jab(t-3050),
+      .49*pulse,pulling?jab(ms+490):0);
+    const shake=jolt*Math.sin(.053*ms);
+    // A shoulder wrench, recoil, then a bite. The camera and the arm have
+    // different pivots. The corridor moves against the direction of the grip.
+    const [,lean,lift,force]=samplePose(holdMotion,t);
+    const shove=(count%2?1:-1)*pulse;
+    const swing=reduced?0:lean*(1-escape)+shove*.4;
+    const attack=reduced?1:ramp(ms,pulled?-422:0,hit);
+    const drag=!reduced&&pulling?Math.sin(out*Math.PI):0;
+    const zoom=1+(.32*attack+jolt*.12+.21*drag)*(1-escape);
     ctx.save();
-    ctx.translate(w/2+shake*span*.025,h/2+jolt*span*.022);
-    ctx.rotate(shake*.045);ctx.scale(zoom,zoom);
+    ctx.translate(w/2+span*(shake*.03-swing*.073),h/2+span*(lift*.048+jolt*.02+drag*.066));
+    ctx.rotate(-swing*.112+shake*.055-drag*.138);ctx.scale(zoom,zoom);
     ctx.drawImage(photo.canvas,-w/2,-h/2,w,h);
     ctx.restore();
-    wash('#080500',(reduced?.65:.12+.62*attack)*(1-escape));
+    wash('#080500',(reduced?.65:.10+.49*attack)*(1-escape));
     ctx.save();
-    if(reduced)ctx.globalAlpha=ramp(ms,0,360)*(1-escape);
     if(t<0) {
-      const d=.738-.424*attack;
-      const size=w/Math.min(1.94,Math.max(1.09,1.61*Math.sqrt(w/h)))/d;
-      const head=profile.kind==='basement'?.55:profile.kind==='restaurant'?.58:.83;
-      ctx.translate(w*.5,h*.5+size*(.5+(head-.5)*attack));
+      const d=pulling?.86-.23*attack:.738-.424*attack;
+      const size=w/Math.min(1.94,Math.max(1.09,1.61*Math.sqrt(w/h/1.68)))/d;
+      const head=kind==='basement'?.55:kind==='restaurant'?.58:.83;
+      const eye=pulled==='hideDesk'?.175+.325*out:.5;
+      ctx.translate(w*.5+shake*span*.02,h*.5+size*(eye+(head-eye)*attack));
+      ctx.rotate(drag*.11);
       ctx.scale(size,size);
-      drawWalker(ctx,profile,enemy,clock+ms/1000,d,.88,0,attack);
-    } else if(sprite.naturalWidth) {
-      // Pull in, wrench the camera sideways, pull back for a second strike.
-      // Resisting knocks the creature off centre and loosens its hold.
-      const end=profile.poses.at(-1)[0];
-      const tug=samplePose([[0,0],[870,.93],[1150,.33],[1340,.98],
-        [1870,.42],[2290,.55],[2570,.91],[3100,.48],[3800,.8]],t)[1];
-      const [,scale,dx,dy,roll,reach]=samplePose(profile.poses,reduced?t:end*tug);
-      const shove=(count%2?1:-1)*pulse, free=reduced?0:escape, swallow=reduced?0:bite;
-      const twist=reduced?0:Math.sin(t*.009)*.043+shove*.052+free*.23;
-      const size=span*scale*(1+.16*ramp(t,1500,3600)+swallow*1.75-.135*pulse)*(1-free*.76);
-      const grip=clamp01(reach+swallow-pulse*.39-free);
-      const mouth=profile.kind==='library'?.17:profile.kind==='exit'?.1:0;
-      if(!reduced)ctx.globalAlpha=1-ramp(escape,.42,1);
+      drawWalker(ctx,profile,enemy,clock+ms/1000,d,.88,0,pulling?.16+.5*out:attack);
+    } else {
+      const id=reduced?2:bite>.02?2:t<392?0:t<842?1:t<1370?2:t<1920?1:
+        t<2420?0:t<2870?1:2;
+      const free=reduced?0:escape, swallow=reduced?0:bite;
+      const size=span*(id===2?1.41:1.67)*(1+.33*force+swallow*1.65-.16*pulse)*(1-free*.65);
+      const reach=clamp01(force+swallow-pulse*.45-free);
+      const tremor=reduced?0:.014*Math.sin(ms*.032);
+      if(reduced)ctx.globalAlpha=ramp(ms,0,260)*(1-escape);
+      else ctx.globalAlpha=1-ramp(escape,.36,1);
       showPortrait(ink=>{
-        ink.translate(w*.5+span*(dx+twist+shake*.024),h*.455+span*(dy+jolt*.018+free*.38));
-        ink.rotate(roll*Math.PI/180+twist*1.45+shake*.05+shove*.065);
-        if(profile.kind==='basement'){
-          ink.scale(size*1.34,size*1.34);ink.translate(0,.79);
-          drawBasementCrawl(ink,sprite,stepNumber(profile.kind,enemy.travel)/2+.32+t*.00118,grip);
-        }else{
-          ink.translate(-size*profile.focus[0],-size*(profile.focus[1]+mouth*swallow));
-          drawEntity(ink,prepareEntity(file),file,size,grip,t);
-        }
+        ink.save();
+        ink.translate(w*.5+span*(swing*.10+shake*.021+free*.33),
+          h*.427+span*(-lift*.07+jolt*.023+tremor+free*.51));
+        ink.rotate(.135*swing+shake*.061+tremor+free*.47);
+        gripActor(ink,kind,id,size,t,reach,shove,swallow);
+        ink.restore();
+        drawPlayerHands(ink,{ms:ms+(pulled?405:0),kind,reach,pulse,count,escape,bite,reduced});
       });
     }
     ctx.restore();
-    wash(vignette,.91*(1-escape));
+    if(pulling)drawHideInterior(ctx,pulled,1-out,clock+ms/1000,reduced);
+    wash(vignette,(pulling?.36:.87)*(1-escape));
     if(!reduced) {
-      if(jolt>.47)for(let i=0;i<4;i++){
+      if(jolt>.55)for(let i=0;i<4;i++){
         const row=Math.floor(h*(.47+.41*Math.sin(i*61+Math.floor(ms/42))));
         const band=Math.ceil(h*(i===0?.027:.009));
         ctx.drawImage(canvas,0,row,w,band,Math.sin(ms*.02+i*4)*jolt*w*.039,row,w,band);
       }
-      ctx.globalAlpha=.065+.075*jolt;
-      ctx.drawImage(noise,-ms%60,-ms%40,w+60,h+40);ctx.globalAlpha=1;
+      ctx.globalAlpha=.055+.064*jolt;
+      ctx.drawImage(noise,-Math.abs(ms)%60,-Math.abs(ms)%40,w+60,h+40);ctx.globalAlpha=1;
     }
   }
   return {frame,resize};
 }
 
-function playEncounter(room,onEnd) {
+function playEncounter(room,onEnd,pulled) {
   const layer=byId('jumpscare-layer'),button=byId('resist'),reduced=reducedMotion.matches;
   const profile=encounters[roomMonsters[room]];
   const needed=[7,11,15,19][gameState.captures-1]??Infinity;
   const openAt=500, duration=Number.isFinite(needed)?3500:1840, deadline=openAt+duration;
-  const camera=createEncounterFrame(room,reduced), struggle=createStruggle();
+  const camera=createEncounterFrame(room,reduced,pulled), struggle=createStruggle();
   layer.classList.remove('hidden');
   const listeners=new AbortController(), signal=listeners.signal;
   window.addEventListener('resize',()=>{camera.resize();struggle.resize();},{signal});
   audio.duckAmbience();
-  audio.playFootstep(profile.kind,0,1);
-  audio.playEntityJumpscare(room);
-  if(!reduced && !document.hidden)navigator.vibrate?.([75,46,140]);
+  const extraction=pulled?640:0;
+  if(pulled)audio.playFootstep(pulled==='hideDesk'?'shuffle':'wrench',0,1);
 
-  let start=performance.now(), paused, last=-50, count=0, tapAt=-1000, winAt=Infinity;
+  let start=performance.now()+extraction, paused, last=-extraction-50, count=0, tapAt=-1000, winAt=Infinity;
   // Background tabs do not run the resistance clock.
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden) paused=performance.now();
@@ -273,6 +174,11 @@ function playEncounter(room,onEnd) {
   function animate(){
     const ms=performance.now()-start;
     if(!document.hidden && ms-last>=(reduced?40:1000/65)) {
+      if(last<0&&ms>=0){
+        audio.playFootstep(profile.kind,0,1);
+        audio.playEntityJumpscare(room);
+        if(!reduced)navigator.vibrate?.([75,46,140]);
+      }
       const won=winAt!==Infinity, ending=ms-(won?winAt:deadline);
       const status=won?'escaped':ending>=0?'lost':ms<openAt?'grab':'resist';
       const remaining=clamp01((deadline-ms)/duration);
@@ -283,9 +189,13 @@ function playEncounter(room,onEnd) {
       if(last<1600&&ms>=1600&&!won)audio.playFootstep(profile.kind,.12,.74);
       if(last<2860&&ms>=2860&&!won&&ms<deadline)audio.playFootstep(profile.kind,-.17,.88);
       if(last<Math.min(winAt,deadline)&&ending>=0)audio.playFootstep(profile.kind,0,won?.7:1);
+      if(count && last<tapAt && tapAt>-1 && count%3===1)audio.playFootstep('shuffle',count%2?.2:-.2,.48);
       camera.frame({ms,pulse,count,escape,bite});
       struggle.draw({ms,blood,count,needed,remaining,status,pulse,reduced});
-      if(status==='lost')layer.style.setProperty('--blackout',ramp(ending,510,915));
+      if(status==='lost'){
+        if(last<deadline && gameState.livesLost+1>=gameState.maxStrikes)drawSwallow.warm(profile.kind);
+        layer.style.setProperty('--blackout',ramp(ending,510,915));
+      }
       last=ms;
       if(ending>=(won?665:1110)) {
         listeners.abort();

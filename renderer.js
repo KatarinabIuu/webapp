@@ -87,7 +87,7 @@ class CorridorView {
           };
           if(item.kind==='sign') wall.push({pixels:make(false)});
           else {
-            item.art=[make(false),make(true)];
+            item.art=item.hide?[make(false)]:[make(false),make(true)];
             wall.push({item,pixels:item.art[0]});
           }
         }
@@ -96,19 +96,20 @@ class CorridorView {
     }
   }
 
-  draw(player,enemy,clock,sway=0) {
+  draw(player,enemy,clock,sway=0,eye=.5) {
     const {width:w,height:h}=this.canvas;
     const {level,ctx,tiles,lightMap,lamps,pixels,z,focal:f}=this;
     const {grid,w:cols}=level;
     const x=player.x,y=player.y,dx=Math.cos(player.a),dy=Math.sin(player.a);
-    const mid=h*.5+sway*h, half=f*.5, s=lightingScale, stride=cols*s;
+    const mid=h*.5+sway*h, aboveEye=f*(1-eye), belowEye=f*eye, s=lightingScale, stride=cols*s;
     const electric=level.id==='B2'&&!gameState.flags.b2PowerOn?.86:1;
     const pulse=electric*(reducedMotion.matches?1:.985+.012*Math.sin(clock*4)+.003*Math.sin(clock*19));
     const data=tiles.floor,ceil=tiles.ceiling,bulb=tiles.light;
     const nx=-dy/f,ny=dx/f;
     // Draw between the wall edges in horizontal spans at constant depth.
     for(let j=0;j<h;j++) {
-      const offset=j+.5-mid, dist=half/Math.abs(offset),above=offset<0;
+      const offset=j+.5-mid, above=offset<0;
+      const dist=(above?aboveEye:belowEye)/Math.abs(offset);
       const start=j*w;
       if(dist>24){ pixels.fill(0xff0b0e0e,start,start+w);continue; }
       const incX=nx*dist,incY=ny*dist;
@@ -149,7 +150,7 @@ class CorridorView {
       const lm=lightMap[(ly*s|0)*stride+(lx*s|0)]||.22;
       const lit=hit.item?Math.max(lm,.76):lm;
       const shade=Math.min(256,(lit*211+46)*(side?.90:1)*pulse/(1+.012*dist*dist));
-      const height=f/dist, top=mid-height*.5, end=Math.min(h,Math.ceil(top+height-.5));
+      const height=f/dist, top=mid-height*(1-eye), end=Math.min(h,Math.ceil(top+height-.5));
       const first=Math.max(0,Math.ceil(top-.5)), step=256/height;
       let v=(first+.5-top)*step;
       for(let j=first;j<end;j++,v+=step) {
@@ -165,7 +166,7 @@ class CorridorView {
     for(const [lx,ly] of level.lights) {
       const vx=lx+.5-x,vy=ly+.5-y,d=vx*dx+vy*dy;
       if(d<.52||d>9) continue;
-      const cx=w/2+(vy*dx-vx*dy)*f/d, cy=mid-half/d;
+      const cx=w/2+(vy*dx-vx*dy)*f/d, cy=mid-aboveEye/d;
       if(cx<0||cx>w-1||z[cx|0]<d-.12) continue;
       const glow=ctx.createRadialGradient(cx,cy,0,cx,cy,f*.37/d);
       glow.addColorStop(0,'#fffbc943');glow.addColorStop(.35,'#fff8a71c');glow.addColorStop(1,'#fff8a700');
@@ -173,16 +174,19 @@ class CorridorView {
       ctx.fillRect(cx-f*.4/d,cy-f*.4/d,f*.8/d,f*.8/d);
     }
     ctx.restore();
-    if(enemy?.active) this.creature(player,enemy,mid,clock);
+    if(enemy?.active) this.creature(player,enemy,mid,clock,eye);
   }
 
-  creature(player,enemy,mid,clock) {
+  creature(player,enemy,mid,clock,eye) {
     const {x,y,a}=player,dx=enemy.x-x,dy=enemy.y-y;
     const d=dx*Math.cos(a)+dy*Math.sin(a);
     if(d<.12) return;
     const {ctx,canvas,z,focal:f}=this;
     const cx=canvas.width/2+(dy*Math.cos(a)-dx*Math.sin(a))*f/d;
-    const size=f/d, foot=mid+size*.5;
+    // The player camera is recessed behind the slats. Leave enough depth
+    // for the actor to reach the opening without intersecting the lens.
+    const depth=enemy.hiding?Math.max(.86,d):d;
+    const size=f/depth, foot=mid+size*eye;
     const left=Math.max(0,Math.floor(cx-size)),right=Math.min(canvas.width,Math.ceil(cx+size));
     ctx.save();ctx.beginPath();
     let visible=false;
@@ -200,7 +204,7 @@ class CorridorView {
       const profile=encounters[roomMonsters[this.level.id]];
       const scale=lightingScale;
       const light=this.lightMap[(enemy.y*scale|0)*this.level.w*scale+(enemy.x*scale|0)];
-      const distance=Math.hypot(dx,dy);
+      const distance=Math.max(depth,Math.hypot(dx,dy));
       const bearing=Math.atan2(-dy,-dx);
       drawWalker(ctx,profile,enemy,clock,distance,Math.min(1,light),
         signedAngle(bearing-enemy.facing),0,signedAngle(bearing-enemy.headFacing));

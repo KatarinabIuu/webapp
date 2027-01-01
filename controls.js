@@ -125,6 +125,15 @@ function openPlan(){
     ctx.fillRect(ob.x*unit,ob.y*unit,unit,unit);
     ctx.fillStyle='#161a11';ctx.fillText(label,(ob.x+.5)*unit,(ob.y+.54)*unit);
   }
+  for(const spot of level.shelters) {
+    ctx.save();
+    ctx.translate(spot.cx*unit,spot.cy*unit);
+    ctx.transform(1,0,-.27,1,0,0);
+    ctx.fillStyle='#191a14';ctx.fillRect(-10,-9,20,18);
+    ctx.fillStyle='#f5c153';
+    ctx.fillRect(-7,-7,5,14);ctx.fillRect(2,-7,5,14);
+    ctx.restore();
+  }
   ctx.translate(player.x*unit,player.y*unit);ctx.rotate(player.a);
   ctx.fillStyle='#ff654b55';ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,unit*1.7,-.58,.58);ctx.fill();
   ctx.fillStyle='#ff694b';ctx.strokeStyle='#ffddcb';ctx.lineWidth=3;

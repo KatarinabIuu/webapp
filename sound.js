@@ -1,6 +1,10 @@
 // Each ground contact layers a short surface sound over the monster's low thud.
 // Columns: existing effect, source offset (s), playback rate, output length (s), gain.
 const stepLayers = {
+  latch:      [['door',.025,1.12,.33,.38],['pageFlip',.64,.59,.22,.28]],
+  shuffle:    [['pageFlip',.61,.78,.30,.38],['walking',.12,.65,.19,.24]],
+  wrench:     [['door',.06,.72,.48,.54],['nttWalking',2.08,1.55,.31,.39]],
+  gulp:       [['nttWalking',.22,.56,.61,.52],['pageFlip',.54,.45,.45,.42]],
   walkLeft: [['walking',.134,1,.178,.39]],
   walkRight: [['walking',.682,1,.182,.40]],
   basement:   [['pageFlip', .662, .54, .280, .54], ['nttWalking', 2.105, 1.65, .215, .40]],

@@ -181,7 +181,7 @@ let walkerLayer;
 function drawWalker(ctx,profile,stalker,time,distance,light=.85,body=0,attack=0,headAngle=body) {
   const turn=Math.sin(body);
   const reaction=attack?0:stalker.reaction;
-  const {kind}=profile, chasing=stalker.mode==='chase';
+  const {kind}=profile, chasing=stalker.mode==='chase'||stalker.mode==='extract';
   const crawler=kind==='restaurant', basement=kind==='basement';
   const step=stepNumber(kind,stalker.travel)+attack*.64;
   const closing=chasing&&!reaction?ramp(1.4-distance,0,.56):0;

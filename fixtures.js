@@ -483,7 +483,9 @@ function makeFixture(kind, label = '', active = false) {
     locker: lockers, log: desk, book: desk, shelf: bookcase, vendor: vending,
     mirror, tile, toilet: stall, fire: cabinet
   };
-  painters[kind]?.();
+  if (kind==='hideLocker' || kind==='hideDesk') {
+    paintHideFixture(kind,{c,rect,path,oval,across,down,plate,screw,shadow,wear,rand,chrome});
+  } else painters[kind]?.();
   // Scuffed emulsion on solid areas, leaving shadow and glow falloff untouched.
   const pixels = c.getImageData(0,0,256,256);
   const data = pixels.data;
