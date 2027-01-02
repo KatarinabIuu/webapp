@@ -5,6 +5,7 @@ const pad=byId('pad'),atlas=byId('atlas'), help=byId('help');
 function releaseControls(pausing=false){
   pausedBreath=pausing && held.has('Space');
   held.clear();
+  lateral=0;
   breathPointer=null;
   look=null;padId=null;analogX=analogY=0;toggleRun=false;
   pad.firstElementChild.style.transform='';
@@ -80,21 +81,22 @@ document.addEventListener('mousemove',e=>{
   if(!canExplore()||!document.hasFocus())return;
   if(document.pointerLockElement!==stage &&
       !(mousePlay && fallbackLook && !freeLook && stage.contains(e.target)))return;
-  player.a+=e.movementX*.0029;
-  if(!shelter)player.pitch=Math.max(-.33,Math.min(.33,(player.pitch||0)-e.movementY*.0017));
+  const gain=preferences.sensitivity/100;
+  player.a+=e.movementX*.0029*gain;
+  if(!shelter)player.pitch=Math.max(-.33,Math.min(.33,(player.pitch||0)-e.movementY*.0017*gain));
 });
 
 function pausePlay(){
-  if(!canExplore())return;
+  if(!worldRuns() || stopFlush)return;
   releaseControls(true);
-  freeMouse();help.showModal();
+  freeMouse();showHelp(true);
 }
 for(const dialog of [help,atlas,puzzleDialog]) {
   dialog.addEventListener('close',()=>{
     const resumeKey=pausedBreath;
     releaseControls();
     if(!canExplore())return;
-    if(shelter){
+    if(shelter && dialog===help){
       if(resumeKey)held.add('Space');
       else if(enemy.peek)shelter.resume=.65;
     }
@@ -104,7 +106,7 @@ for(const dialog of [help,atlas,puzzleDialog]) {
 }
 byId('pause-btn').onclick=pausePlay;
 window.addEventListener('blur',()=>{
-  if(canExplore())pausePlay();
+  if(worldRuns() && !stopFlush)pausePlay();
   else {freeMouse();releaseControls();}
 });
 document.addEventListener('visibilitychange',()=>{
@@ -117,12 +119,15 @@ document.addEventListener('keyup',e=>{
   if(e.code==='Space')pausedBreath=false;
 });
 document.addEventListener('keydown',e=>{
+  if(byId('settings').open)return;
   if(e.code==='Space' && pausedBreath && e.repeat){e.preventDefault();return;}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code==='KeyP'&&help.open&&!e.repeat){help.close();return;}
+  if(help.open)return;
+  if(e.code==='KeyP'&&!e.repeat && worldRuns()){e.preventDefault();pausePlay();return;}
   if(e.code==='KeyM'&&atlas.open&&!e.repeat) {atlas.close();return;}
   if(!canExplore())return;
-  if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();pausePlay();return;}
+  if(e.code==='Escape'){e.preventDefault();pausePlay();return;}
   if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','KeyA','KeyW','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(e.code)){
     e.preventDefault();held.add(e.code);
   }
@@ -200,8 +205,8 @@ byId('run').onclick=()=>{
 };
 
 function openPlan(){
-  if(!canExplore())return;
-  releaseControls(true);
+  if(!canExplore() || shelter && enemy.peek)return;
+  releaseControls();
   byId('map-name').textContent=level.code+'  '+level.name;
   byId('map-goal').textContent=level.goal(gameState.flags);
   const canvas=byId('plan'),ctx=canvas.getContext('2d'),unit=38;

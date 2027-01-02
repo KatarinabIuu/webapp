@@ -19,6 +19,7 @@
   <script defer src="./stalker.js"></script>
   <script defer src="./renderer.js"></script>
   <script defer src="./puzzles.js"></script>
+  <script defer src="./locomotion.js"></script>
   <script defer src="./basement.js"></script>
   <script defer src="./pursuit.js"></script>
   <link rel="stylesheet" href="./struggle.css">
@@ -34,12 +35,14 @@
   <script defer src="./swallow.js"></script>
   <script defer src="./frontal.js"></script>
   <script defer src="./feed-camera.js"></script>
+  <script defer src="./tile-break.js"></script>
   <script defer src="./last-feed.js"></script>
   <script defer src="./encounters.js"></script>
   <script defer src="./levels.js"></script>
   <script defer src="./inspection.js"></script>
   <script defer src="./shelter.js"></script>
   <script defer src="./game.js"></script>
+  <script defer src="./settings.js"></script>
   <script defer src="./controls.js"></script>
 </head>
 <body>
@@ -88,7 +91,7 @@
           <svg class="icon" aria-hidden="true"><use href="#bag"/></svg>
           <div id="inventory-slots" aria-label="소지품"></div>
         </div>
-        <div id="instructions">W A S D 이동　·　마우스 시점　·　클릭 / E 조사　·　Esc 일시정지　·　Shift 달리기</div>
+        <div id="instructions">W A S D 이동　·　마우스 시점　·　클릭 / E 조사　·　Esc 일시정지·설정　·　Shift 달리기</div>
         <button id="map-btn"><svg class="icon" viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>지도<kbd>M</kbd></button>
         <button id="pause-btn" title="일시 정지" aria-label="일시 정지"><svg class="icon" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3"/></svg></button>
       </footer>
@@ -100,7 +103,10 @@
       <h1><img src="./wordmark.svg" alt="THE ROOMS" draggable="false"></h1>
       <div class="menu">
         <button id="start-btn" class="primary"><span class="play-icon"></span>탐색 시작</button>
-        <button id="help-btn">플레이 방법</button>
+        <div class="sub-menu">
+          <button id="help-btn">플레이 방법</button>
+          <button id="settings-btn" aria-haspopup="dialog">설정</button>
+        </div>
       </div>
       <div class="recording"><span class="rec-dot"></span>REC</div>
       <div class="tape">SP <span class="battery"></span></div>
@@ -137,24 +143,46 @@
     </div>
     <dialog id="puzzle-modal" aria-label="퍼즐"><div id="puzzle-card"></div></dialog>
     <dialog id="atlas" aria-labelledby="map-name">
-      <div class="atlas-head"><h2 id="map-name"></h2><span>FLOOR PLAN</span></div>
+      <div class="atlas-head"><h2 id="map-name"></h2><span class="live-note">실시간</span></div>
       <div id="map-goal"></div>
       <div class="blueprint"><canvas id="plan"></canvas><ol id="places"></ol></div>
       <div class="atlas-bottom"><span>● 현재 위치　<b>∥ 은신처</b></span><button id="map-close">돌아가기</button></div>
     </dialog>
     <dialog id="help" aria-labelledby="help-title">
-      <h2 id="help-title">플레이 방법</h2>
+      <div class="help-head">
+        <h2 id="help-title">플레이 방법</h2>
+        <button id="pause-settings" aria-haspopup="dialog">설정</button>
+      </div>
       <p>다섯 구역에서 단서를 찾고 마지막 비상문을 여세요.</p>
       <ul>
-        <li>WASD로 이동하고 마우스로 둘러보세요. Shift로 달리고 Esc로 일시정지합니다. L로 마우스 고정을 풀거나 다시 켤 수 있습니다.</li>
-        <li>가까운 사물을 중앙 조준점에 맞춘 뒤 클릭하거나 E로 조사하세요. M으로 지도를 엽니다.</li>
+        <li>WASD로 이동하고 마우스로 둘러보세요. Shift로 달리고 Esc 또는 P로 일시정지합니다. L로 마우스 고정을 풀거나 다시 켤 수 있습니다.</li>
+        <li>가까운 사물을 중앙 조준점에 맞춘 뒤 클릭하거나 E로 조사하세요. M으로 지도를 엽니다. 일지와 지도, 퍼즐을 보는 동안에도 괴물은 움직입니다.</li>
         <li>터치 화면에서는 왼쪽 조이스틱으로 이동하고, 오른쪽을 쓸어 시선을 돌리세요.</li>
       </ul>
       <p>구역 진입 후 15초가 지나거나 첫 단서를 얻는 순간 무언가 깨어납니다. 뛰면 멀리서도 발소리를 듣습니다. 가까이 있다면 걷는 소리도 들리니 모퉁이를 돈 뒤 잠깐 멈춰 보세요.</p>
       <p>노란 테이프가 붙은 사물함과 책상에 가까이 가서 E 키나 조사 버튼으로 숨으세요. 다시 누르면 나옵니다. 숨는 모습을 들키면 끌려나옵니다.</p>
       <p>숨은 최대 2.8초만 참을 수 있습니다. 타이밍 안내는 처음 한 번만 나옵니다. 괴물이 발을 딛고 고개를 들이미는 순간부터 몸을 돌려 물러설 때까지 스페이스바나 숨 참기 버튼을 누르세요. 떠난 척하다 돌아올 수도 있습니다.</p>
       <p>잡히면 3.5초 안에 스페이스바나 화면의 저항 버튼을 연타하세요. 잡힐수록 저항하기 어려워지고 다섯 번째부터는 벗어날 수 없습니다. 실패하면 목숨을 하나 잃습니다. 목숨은 세 개입니다.</p>
-      <form method="dialog"><button class="primary">닫기</button></form>
+      <form method="dialog"><button class="primary" id="help-close">닫기</button></form>
+    </dialog>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <h2 id="settings-title">설정</h2>
+      <div class="setting">
+        <label for="mouse-sensitivity">마우스 감도</label>
+        <output id="sensitivity-value" for="mouse-sensitivity">100%</output>
+        <input id="mouse-sensitivity" type="range" min="20" max="200" step="5" value="100" aria-describedby="sensitivity-info">
+        <p id="sensitivity-info">마우스로 상하좌우를 둘러보는 속도</p>
+      </div>
+      <div class="setting">
+        <label for="view-bob">이동 시 화면 흔들림</label>
+        <output id="bob-value" for="view-bob">70%</output>
+        <input id="view-bob" type="range" min="0" max="100" step="5" value="70" aria-describedby="bob-info">
+        <p id="bob-info">걷거나 뛸 때의 흔들림을 0%로 끌 수 있습니다.</p>
+      </div>
+      <div class="settings-actions">
+        <button id="reset-settings">기본값</button>
+        <button id="close-settings" class="primary">완료</button>
+      </div>
     </dialog>
   </div>
 </body>

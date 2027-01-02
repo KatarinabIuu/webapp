@@ -14,8 +14,28 @@
   box-shadow: 0 14px 100px #000b;
 }
 #puzzle-modal::backdrop {
-  background: #060604b8;
-  backdrop-filter: blur(3px);
+  background: #06060456;
+}
+@media (min-width: 980px) {
+  #puzzle-modal { margin-right: clamp(35px, 6vw, 128px) }
+}
+.live-note, .atlas-head .live-note {
+  color: #e4caae;
+  font: 600 11px sans-serif;
+  letter-spacing: .03em;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.puzzle-heading .live-note { margin-top: 4px }
+.live-note::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: #ff6751;
+  border-radius: 50%;
+  box-shadow: 0 0 7px #ff352948;
 }
 #puzzle-card {
   display: grid;

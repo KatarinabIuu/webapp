@@ -37,6 +37,62 @@ function cameraPosition(angle,distance) {
   return camera;
 }
 
+// Invert the exact pitched floor ray used below. Coordinates are relative
+// to the actor's feet (500 units per bay), before pan, zoom or lens roll.
+// Working in map space keeps cracks on the grout through a resize.
+function floorProjection(x,y,a,eye,pitch,unit) {
+  const f=Math.cos(a),r=Math.sin(a),c=Math.cos(pitch),s=Math.sin(pitch);
+  const horizon=eye/(.83*c);
+  return {
+    ground(u,v) {
+      const right=u/500,down=v/500+horizon-unit*s/c;
+      const k=eye/(unit*s+c*down);
+      const forward=k*(unit*c-s*down),across=k*right;
+      return [x+forward*f-across*r,y+forward*r+across*f];
+    },
+    screen(px,py,z=0) {
+      const forward=(px-x)*f+(py-y)*r,across=(py-y)*f-(px-x)*r;
+      const k=unit/Math.max(.05,forward*c+(eye-z)*s);
+      return [500*k*across,500*(k*((eye-z)*c-forward*s)-horizon+unit*s/c)];
+    }
+  };
+}
+
+// The player can be cornered right against a wall. Find the nearest
+// sight line that also contains the TWO landing zones of the long swing.
+// Keep the original camera when the floor is already clear.
+function swingCamera(angle,base,local) {
+  const {grid}=level;
+  const centre=local.ground(0,0);
+  const hits=feedCues.basement.hits;
+  const floor=creatureRig.stage(null,...feedLens[angle]).project([0,0,132]);
+  const points=hits.map(at=>{
+    const p=slamContact(swingPose(at,hits),angle,floor);
+    return local.ground(p.impactX,p.floorY);
+  });
+  function covers(x,y,c,s) {
+    return clearLine(grid,x,y,x+centre[0]*c,y+centre[0]*s) &&
+      points.every(([z,u])=>clearLine(grid,x,y,x+z*c-u*s,y+z*s+u*c));
+  }
+  if(covers(base.x,base.y,Math.cos(base.a),Math.sin(base.a)))return base;
+  let best=Infinity,camera=base;
+  for(let i=0;i<24;i++){
+    const a=base.a+i*Math.PI/12,c=Math.cos(a),s=Math.sin(a);
+    const turn=(1-Math.cos(a-base.a))*.26;
+    // Search the line of sight around tight corners as well as the
+    // central aisle. A portrait lens may have to look down the aisle.
+    for(let j=-8;j<=8;j++)for(let k=-8;k<=8;k++){
+      const score=turn+.13*(j*j+k*k);
+      if(score>=best)continue;
+      const px=player.x+j*.36,py=player.y+k*.36;
+      const x=px-centre[0]*c,y=py-centre[0]*s;
+      if(!clearLine(grid,px,py,player.x,player.y))continue;
+      if(covers(x,y,c,s)){best=score;camera={x,y,a};}
+    }
+  }
+  return camera;
+}
+
 // Render one tilted room per cutscene. The normal corridor caster only has
 // yaw. Here floor, wall and ceiling rays also turn about the horizontal axis.
 // This plate stays cached even when the camera hits the floor and rolls over.
@@ -47,7 +103,9 @@ function cameraPlate(angle,w,h,scale,footY) {
   const extent=Math.ceil(Math.hypot(w,h)*1.08);
   const n=Math.min(extent,fallen?790:720), ratio=n/extent;
   const size=scale*ratio, f=ratio*Math.min(Math.max(w,h)*.76,Math.min(w,h)*1.29);
-  const {x,y,a}=cameraPosition(angle,Math.min(3.25,.83*f/size));
+  const base=cameraPosition(angle,Math.min(3.25,.83*f/size));
+  const {x,y,a}=level.id==='B1'||level.id==='B2'
+    ?swingCamera(angle,base,floorProjection(0,0,0,eye,pitch,f/size)):base;
   const forward=Math.cos(a), lateral=Math.sin(a), cp=Math.cos(pitch), sp=Math.sin(pitch);
   const cx=n*.5, cy=cx+footY*ratio+f*sp/cp-eye*size/(.83*cp);
   const plate=makeSurface(n,n), image=plate.createImageData(n,n);
@@ -97,5 +155,5 @@ function cameraPlate(angle,w,h,scale,footY) {
     fallen?'saturate(.55) brightness(.9) contrast(1.12)':'saturate(.59) brightness(.85) contrast(1.13)';
   film.drawImage(plate.canvas,0,0);
   film.filter='none';
-  return {image:film.canvas,extent};
+  return {image:film.canvas,extent,plane:floorProjection(x,y,a,eye,pitch,f/size)};
 }

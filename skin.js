@@ -172,7 +172,7 @@ const creatureSkin=(()=>{
         const light=.41+.62*key+.24*bright**12+.088*rim-.16*hollow-occ;
         const pigment=.958+.58*detail[i]+.054*fleck+.66*relief;
         // Keratin at the end of a hooked claw catches the overhead light.
-        const nail=group[i]>=5?.29+.42*bright**6:0;
+        const nail=group[i]>=5 && group[i]<=8?.29+.42*bright**6:0;
         const shade=Math.max(.09,light*pigment+nail+.105*Math.max(-1,Math.min(.6,p*.022))+.019*fleck);
         const depth=p-.69*radius[i];
         let layer=0;while(layer<cuts.length&&cuts[layer]<depth)layer++;

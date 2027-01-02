@@ -4,7 +4,7 @@ const feedCues={
     duration:5580,cuts:[1070,2560,4100],stills:[778,1830,3180,4610],
     hits:[1240,2190,2990,4220],
     // The four directional whip cracks and impacts are sample-aligned
-    // inside the recording. Layer only the quieter movements here.
+    // inside the recording. Keep the falling chips quieter than the body.
     sounds:[[180,'basement',.62],[580,'strain',.52],[1610,'basement',.48,-.3],
       [2420,'shuffle',.32,.37],[3410,'strain',.61,-.23],
       [4590,'shuffle',.51,.52],[5020,'basement',.43]]
@@ -41,7 +41,7 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
   const texels=145,pivotX=texels*2,pivotY=237;
   const actor=spriteLayer(2*pivotX,340),ink=actor.ink,shadow=makeSurface(2*pivotX,340);
   const cameraHeight=overhead?.55:kind==='basement'?(side?.56:.59):front?.68:.64;
-  let w,h,scale,plate,footX,footY,shade;
+  let w,h,scale,plate,footX,footY,shade,damage;
   function resize() {
     const ratio=Math.min(devicePixelRatio||1,1360/Math.max(innerWidth,innerHeight));
     w=screen.width=Math.max(1,Math.round(innerWidth*ratio));
@@ -56,6 +56,7 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
       kind==='restaurant'?.36:front?.165:.312);
     footY=scale*(overhead?.44:kind==='basement'?.532:kind==='library'?.435:.49);
     plate=cameraPlate(angle,w,h,scale,footY);
+    if(kind==='basement')damage=createTileDamage(plate.plane,angle,ink.canvas.width,ink.canvas.height,pivotX,pivotY,texels);
     const short=Math.min(w,h);
     shade=out.createRadialGradient(w*.5,h*.49,short*.23,w*.5,h*.5,Math.hypot(w,h)*.54);
     shade.addColorStop(0,'#05060400');shade.addColorStop(.64,'#03040329');
@@ -102,6 +103,7 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
       out.globalAlpha=1;
     }
     out.translate(footX,footY-drop*scale*.14);
+    damage?.ground(out,feedFrameTime(cue,ms,reduced),scale,reduced);
     ink.clearRect(0,0,2*pivotX,340);
     ink.save();
     ink.translate(pivotX,pivotY);ink.scale(texels,texels);
@@ -125,6 +127,7 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
     shadowAt(out,0,0,scale*.68,scale*(overhead?.16:.077),.84);
     out.imageSmoothingEnabled=false;
     drawLayer(ink.canvas);
+    damage?.flying(out,scale);
     out.restore();
 
     const tick=reduced?0:Math.floor(ms/52);
@@ -205,6 +208,9 @@ function playLastFeed(room,onEnd) {
     if(ms>=film.duration&&!document.hidden) {finish();return;}
     if(!document.hidden&&ms-last>=1000/48) {
       if(film.angle==='floor' && !reducedMotion.matches && last<540 && ms>=540)audio.playFootstep('drop',-.26,.62);
+      if(kind==='basement')feedCues.basement.hits.forEach((at,i)=>{
+        if(last<at&&ms>=at)audio.playFootstep('ceramic',i%2?.62:-.62,i===3?.32:.24);
+      });
       for(const [at,sound,volume,pan=0] of feedCues[kind].sounds) {
         if(last<at&&ms>=at)audio.playFootstep(sound,pan,volume*.38);
       }

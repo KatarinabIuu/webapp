@@ -326,6 +326,14 @@ var makeMaterials = (() => {
     age(7,10);
   }
 
+  function floorSeams() {
+    for(let d=0;d<256;d+=128) {
+      box(d,0,1.6,256,'#302c238f');
+      box(d+2,0,1,256,'#ffefbb4a');
+      box(0,d,256,1.6,'#31271989');
+      box(0,d+2,256,1,'#ffefbb42');
+    }
+  }
   function ground(theme) {
     if (theme==='office' || theme==='library') {
       box(0,0,N,N,theme==='office' ? '#aaa076' : '#825d44');
@@ -336,16 +344,12 @@ var makeMaterials = (() => {
         }
       }
       age(43,54,'carpet');
+      if(theme==='office')floorSeams();
     } else if (theme==='plant') {
       box(0,0,N,N,'#979282');
       for (let i=0;i<3400;i++) box(random()*N,random()*N,random()*2,random()*1.5,choose(['#3d351f74','#5a4d3361','#d0c6a550']));
-      for(let d=0;d<256;d+=128) {
-        box(d,0,1,256,'#302c2384');
-        box(d+1,0,1,256,'#ffefbb42');
-        box(0,d,256,1,'#31271977');
-        box(0,d+1,256,1,'#ffefbb36');
-      }
       age(46,37,'paint');
+      floorSeams();
     } else {
       const white=['#b5ae96','#bab69d','#b8b6a0','#b6b09b'];
       tiles(0,32,theme==='diner' ? [white,['#65766b','#6b7e72','#67796e']] : [white]);

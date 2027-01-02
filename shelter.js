@@ -67,7 +67,7 @@ function drawShelter() {
   const age=clock-entered, reduced=reducedMotion.matches;
   const depth=reduced?1:ramp(age,0,.34);
   const p=enemy.peek || shelter.alarm;
-  const sway=reduced||holdingBreath()?0:.003*Math.sin(age*3.3);
+  const sway=reduced||holdingBreath()?0:.003*Math.sin(age*3.3)*preferences.bob/100;
   const kind=encounters[roomMonsters[level.id]].kind;
   const close=p && inspectionLean(p)>.32 && gripCell(kind,2);
   view.draw(player,close?null:enemy,clock,sway,desk?.5-.325*depth:.5);

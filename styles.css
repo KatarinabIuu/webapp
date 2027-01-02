@@ -87,7 +87,7 @@ h1 img { width: 100%; filter: drop-shadow(0 4px 16px #0009) }
   display: grid;
   gap: clamp(6px, 1.25vh, 14px);
 }
-.primary, #help-btn, #menu-btn {
+.primary, #help-btn, #settings-btn, #menu-btn {
   font-size: clamp(15px, 2vmin, 19px);
   font-weight: 700;
   letter-spacing: .13em;
@@ -103,8 +103,8 @@ h1 img { width: 100%; filter: drop-shadow(0 4px 16px #0009) }
 .primary:is(:hover,:focus-visible) { background: #fffef2; box-shadow: 0 0 22px #f4ebcb40 }
 .play-icon { width: 0; height: 0; border: .42em solid transparent; border-left: .7em solid currentColor; border-right: 0 }
 .primary:is(:hover,:focus-visible) .play-icon { color: #c21e11 }
-#help-btn, #menu-btn { color: #cfcec2; font-size: 14px; text-shadow: 0 1px 4px #000, 0 0 10px #000 }
-#help-btn:is(:focus-visible,:hover), #menu-btn:is(:focus-visible,:hover) { color: #fff; background: #110d0bbb }
+#help-btn, #settings-btn, #menu-btn { color: #cfcec2; font-size: 14px; text-shadow: 0 1px 4px #000, 0 0 10px #000 }
+#help-btn:is(:focus-visible,:hover), #settings-btn:is(:focus-visible,:hover), #menu-btn:is(:focus-visible,:hover) { color: #fff; background: #110d0bbb }
 .recording, .tape, #counter, .tools, .warning {
   position: absolute;
   display: flex;
@@ -137,7 +137,22 @@ h1 img { width: 100%; filter: drop-shadow(0 4px 16px #0009) }
 .tools { gap: 4px; bottom: calc(var(--inset) - 10px); right: calc(var(--inset) - 10px); z-index: 5 }
 .tools button { display: grid; place-items: center; width: 44px; height: 44px; color: #dfddd1; filter: drop-shadow(0 1px 2px #000) }
 .tools button:hover { color: #fff; background: #f9f2d614 }
-#help {
+.sub-menu {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  align-items: center;
+  background: #06060542;
+}
+.sub-menu #help-btn, .sub-menu #settings-btn { padding: 0; letter-spacing: .035em; position: relative }
+.sub-menu #settings-btn::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 1em;
+  background: #efe9d658;
+}
+#help, #settings {
   padding: clamp(20px, 4vmin, 36px);
   width: min(90vw, 416px);
   max-height: 90dvh;
@@ -148,13 +163,53 @@ h1 img { width: 100%; filter: drop-shadow(0 4px 16px #0009) }
   line-height: 1.75;
   word-break: keep-all;
 }
-#help h2 { font-size: 21px; padding-bottom: 10px }
+#help h2, #settings h2 { font-size: 21px }
+.help-head, .settings-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.help-head { margin: -4px 0 12px }
+#help .help-head button, #reset-settings {
+  width: auto;
+  margin: 0;
+  padding: 0 18px;
+  height: 40px;
+  font-size: 14px;
+  color: var(--amber);
+  border: 1px solid #f1ddb44d;
+}
+#help .help-head button:hover, #reset-settings:hover { background: #ffdb9812 }
+#settings h2 { margin-bottom: 18px }
+.setting { display: grid; grid-template-columns: 1fr auto; align-items: center; border-top: 1px solid #ffffff24; padding: 17px 0 }
+.setting label { font-weight: 700; font-size: 15px }
+.setting output { font: 700 16px var(--mono); color: var(--amber) }
+.setting p, .setting input { grid-column: 1 / -1 }
+.setting p { font-size: 13px; color: #b3b2a7; line-height: 1.5 }
+.setting input {
+  margin: 0;
+  width: 100%;
+  height: 42px;
+  appearance: none;
+  background: linear-gradient(to right, var(--amber) var(--fill), #484942 var(--fill)) center / 100% 4px no-repeat;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.setting input::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--ink);
+  border-radius: 2px;
+  width: 12px;
+  height: 21px;
+  box-shadow: 0 0 0 2px #141413;
+}
+.setting input::-moz-range-thumb { background: var(--ink); border: 2px solid #141413; border-radius: 2px; width: 12px; height: 21px }
+.setting input:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px }
+.setting:has(:disabled) :is(input, output) { opacity: .48; cursor: default }
+.settings-actions { padding-top: 7px }
+.settings-actions button.primary { flex: 1; height: 42px; font-size: 15px }
 #help p { color: #c3c1b6 }
 #help ul { padding: 16px 0; margin: 16px 0; border-block: 1px solid #ffffff24; list-style: none; display: grid; gap: 12px }
 #help li { display: flex; align-items: center; gap: 14px }
 #help li svg { color: var(--amber) }
 #help button { width: 100%; height: 44px; margin-top: 22px }
-#help::backdrop { background: #000b; backdrop-filter: blur(6px) }
+#help::backdrop, #settings::backdrop { background: #000b; backdrop-filter: blur(6px) }
 .ending { background: #060606; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4vmin; text-align: center }
 #gameover-bg { position: absolute; height: 145%; width: 100%; top: -16%; object-fit: cover; object-position: 50% 28%; opacity: .59 }
 .ending h2, .ending div { position: relative }
@@ -284,7 +339,7 @@ footer { padding-right: calc(var(--inset) + 98px); bottom: 0; padding-bottom: ca
 @media (max-height: 540px) {
   h1 { width: min(55vw, 103dvh); bottom: 58% }
   .menu { top: 58%; width: 158px; gap: 0 }
-  .primary, #help-btn, #menu-btn { height: 39px; font-size: 13px }
+  .primary, #help-btn, #settings-btn, #menu-btn { height: 39px; font-size: 13px }
   .warning { bottom: var(--inset); font-size: 10px }
   #counter { font-size: 12px }
 }

@@ -70,7 +70,7 @@ const creatureRig=(()=>{
       hand:[0,18,298,'M4 279L34 274L44 302L74 344L61 402H6L0 311Z',119],
       fist:[1,46,235,'M40 211L69 220L68 300L49 329L2 334L0 258Z',104],
       // Two bone lengths followed by the root, joint and end radii.
-      arm:[101,110,20,13,9],leg:[122,129,32,19,12],hip:44,shoulder:72
+      arm:[101,110,20,13,9],leg:[124,132,32,19,12],hip:44,shoulder:72
     },
     restaurant:{
       face:[0,251,117,'M158 105Q161 2 251 2Q340 6 347 102Q341 185 267 246Q167 201 158 105Z',136],
@@ -78,7 +78,7 @@ const creatureRig=(()=>{
       back:[2,188,50,'M119 56Q133 -9 192 0Q243 6 256 55L225 84L164 95Z',89],
       hand:[0,79,242,'M46 217Q70 193 99 209L135 247L190 276L187 343H1V248Z',113],
       fist:[1,89,226,'M84 187L147 217L90 297H0V226Z',110],
-      arm:[108,123,37,27,24],leg:[82,81,39,27,16],hip:56,shoulder:83
+      arm:[120,135,33,23,22],leg:[105,118,31,21,15],hip:56,shoulder:83
     },
     exit:{
       face:[0,199,100,'M99 96Q108 1 184 1Q284 -4 303 87Q306 171 232 203Q144 222 113 152Z',116],
@@ -86,7 +86,7 @@ const creatureRig=(()=>{
       back:[2,194,49,'M137 53Q153 -7 196 1Q245 5 252 62L192 84Z',74],
       hand:[0,37,304,'M6 286L64 277L102 311L98 383L35 397L0 351Z',108],
       fist:[1,79,207,'M6 209Q44 168 111 176L122 231L45 262L9 249Z',98],
-      arm:[103,111,52,40,31],leg:[108,105,48,43,33],hip:53,shoulder:90
+      arm:[103,111,52,40,31],leg:[112,115,48,43,33],hip:53,shoulder:90
     }
   };
 
@@ -199,10 +199,9 @@ const creatureRig=(()=>{
 
   // Draw the sole, instep and toes in the same space as the ankle.
   // Flex around the ankle during the swing, keeping the sole flat in stance.
-  function plant(curve,kind,side,id,ankle,pitch,forward,hipTurn) {
+  function plant(curve,kind,side,id,ankle,a) {
     const big=kind==='exit',low=kind==='restaurant';
-    const angle=.12*side+.34*hipTurn;
-    const a=pitch*(.33+.68*Math.tanh(forward/75));
+    const angle=(low?1.99:.12)*side;
     const sole=(x,y,z)=>add(ankle,yaw([side*x,y*cos(a)+z*sin(a),z*cos(a)-y*sin(a)],angle));
     if(big) {
       curve(id,[ankle,sole(0,-8,-4),sole(0,-10,24),sole(0,-17,49)],
@@ -227,13 +226,13 @@ const creatureRig=(()=>{
 
   // Each row of fingers curls from the same palm. Project the knuckles
   // and tips separately so the silhouette also works nearly edge-on.
-  function palm(curve,kind,side,id,wrist,roll,grip,reach) {
+  function palm(curve,kind,side,id,wrist,roll,grip,reach,flex=0,fold=0) {
     const big=kind==='exit',low=kind==='restaurant';
     const size=1+.11*grip+(low?.12:.19)*reach;
     const yawAngle=side*(low?.06:-.14-.51*grip);
     const point=(x,y,z)=>{
       const p=side*x*cos(roll)+y*sin(roll),q=y*cos(roll)-side*x*sin(roll);
-      return add(wrist,mul(yaw([p,q,z],yawAngle),size));
+      return add(wrist,mul(yaw([p,q*cos(flex)+z*sin(flex),z*cos(flex)-q*sin(flex)],yawAngle),size));
     };
     if(low) {
       const centre=point(0,-19,28);
@@ -250,8 +249,8 @@ const creatureRig=(()=>{
       curve(id,[wrist,centre,point(1,-36,16)],[33,34,29]);
       for(let j=-1;j<=1;j++) {
         const x=j*24;
-        curve(id,[centre,point(x,-38,27),point(x,-61,40),
-          point(x-7,-78,51),point(x-19,-83,44-15*grip)],[21,15,14,12,7]);
+        curve(id,[centre,point(x,-38,27),point(x,-61+10*fold,40+5*fold),
+          point(x-7,-78+27*fold,51+6*fold),point(x-19,-83+51*fold,44-15*grip+4*fold)],[21,15,14,12,7]);
       }
       curve(id,[centre,point(-29,-21,37),point(-43,-30,57),point(-46,-48,60)],
         [24,16,13,7]);
@@ -260,13 +259,36 @@ const creatureRig=(()=>{
       curve(id,[wrist,centre,point(-6,-40,14)],[11,16,13]);
       for(let j=-1;j<=1;j++) {
         const x=j*14,h=j===0?7:-6;
-        curve(id,[centre,point(x-4,-42,16),point(x*1.26-10,-66,27),
-          point(x*1.34-16,-83-h,35),point(x*1.37-29,-96-h,39+grip*13)],
+        curve(id,[centre,point(x-4,-42,16),point(x*1.26-10,-66+5*fold,27+11*fold),
+          point(x*1.34-16,-83-h+31*fold,35+16*fold),
+          point(x*1.37-29,-96-h+62*fold,39+grip*13+7*fold)],
           [9,6.6,6.3,4.7,1.6],j*13);
       }
       curve(id,[centre,point(-24,-28,17),point(-41,-38,29),point(-47,-56,43)],
         [11,8,6,1.8]);
     }
+  }
+
+  // A second pair of thoracic legs shares the torso's depth and material.
+  // Their feet stay outboard of the foreclaws, even when those claws reach
+  // up to seize the player. The small hook has its own keratin highlight.
+  function middleLeg(s,strand,state,side,i) {
+    const {pelvis,chest,twist=0,hips=0}=state;
+    const thorax=mix(pelvis,chest,.56);
+    const root=add(thorax,yaw([side*61,3,0],(hips+twist)*.5));
+    const foot=state.middle[i];
+    const rise=foot[1]-21;
+    const knee=add(mix(root,foot,.61),[side*26,(root[1]-foot[1])*.61+48+rise*.4,-29]);
+    const elbow=add(mix(root,knee,.42),[0,9,0]);
+    const spur=add(mix(knee,foot,.64),[side*24,0,-6]);
+    const claw=add(foot,[side*15,-12,10]);
+    const id=9+i;
+    strand(0,[thorax,root],[42,28],140);
+    strand(id,[root,elbow,mix(elbow,knee,.78),knee,spur,foot,claw],
+      [24,27,17,19,10,9,6],i*34);
+    strand(5+i,[claw,add(foot,[side*24,-15,15]),add(foot,[side*24,-20,21])],[6,4,1.5],15);
+    strand(id,[spur,add(spur,[side*16,19,-12])],[7,1],8);
+    s.ground(foot,44,10,.72*clamp01(1-rise/44));
   }
 
   // All joints below are in the actor's local coordinates. The gaze turns
@@ -301,11 +323,12 @@ const creatureRig=(()=>{
     for(const side of [-1,1]) {
       const i=side<0?0:1;
       const foot=feet[i],hand=hands[i];
-      const hip=add(pelvis,yaw([side*r.hip,-4,0],hips));
+      const hip=add(pelvis,yaw([side*r.hip,-4-side*(state.hipRoll||0),0],hips));
       const root=add(chest,yaw([side*r.shoulder,-side*r.shoulder*sin(bank),0],twist));
-      const rise=foot[1], footZ=foot[2]-hip[2];
+      const rise=foot[1];
       const low=state.squat||0;
-      const kneePoint=bend(hip,foot,femur,tibia,yaw([side*(crawler?1.25:heavy?.51:.16)+side*low,.1,1],hips));
+      const kneePole=crawler?[side*1.2,1.12,-.69]:[side*((heavy?.18:.09)+low),.1,1];
+      const kneePoint=bend(hip,foot,femur,tibia,yaw(kneePole,hips));
       const armPole=state.poles?.[i]||[side*(crawler?.53:.48),crawler?.92:heavy?-.65:-.82,-1.02];
       const mid=bend(root,hand,humerus,forearm,yaw(armPole,twist));
       const grasp=state.grip?.[i]||0;
@@ -325,7 +348,8 @@ const creatureRig=(()=>{
       strand(0,[seat,hip],[bodyWidth*.86,thigh*.94],90);
       strand(id,[hip,inner,mix(hip,kneePoint,.73),kneePoint,calf,mix(kneePoint,foot,.8),foot],
         [thigh*.91,thigh*.98,knee*1.08,knee*.9,knee*1.024,shin*.96,shin],i*13);
-      plant(strand,r.kind,side,id,foot,movingFoot,footZ,hips);
+      plant(strand,r.kind,side,id,foot,movingFoot);
+      if(crawler)middleLeg(s,strand,state,side,i);
       const delt=mix(root,mid,.185);
       strand(0,[collar,mix(collar,root,.69),root],[girth*.70,shoulder*1.155,shoulder*1.025],37);
       strand(1+i,[root,delt,mix(root,mid,.54),mid,mix(mid,hand,.26),mix(mid,hand,.79),hand],
@@ -342,7 +366,7 @@ const creatureRig=(()=>{
         s.piece(closed?r.fist:r.hand,hand,rotation,scale,flip,bias+state.clawBias[i],
           armFar&&hand[2]-root[2]<20);
       }else{
-        palm(strand,r.kind,side,1+i,hand,rotation,grasp,reach);
+        palm(strand,r.kind,side,1+i,hand,rotation,grasp,reach,state.wristPitch?.[i],(state.fold||0)*(1-grasp));
       }
       if(crawler&&hand[1]<140)s.ground(hand,79,13,.63*clamp01((140-hand[1])/65));
     }
@@ -350,81 +374,74 @@ const creatureRig=(()=>{
 
   function stridePose(kind,step,run,rush,closing,grab,time,reaction,look,weight,expression) {
     const heavy=kind==='exit',crawler=kind==='restaurant';
-    const sway=sin(pi*step)*weight,wave=cos(pi*step)*weight;
-    const beat=step%1,stance=(heavy?.59:.57)-run*(heavy?.18:.205);
-    const load=sin(pi*clamp01(beat/.44))*weight,float=sin(pi*ramp(beat,.43,1))*weight;
-    const air=run*float;
-    // During the same tick as the call, the head snaps ahead of the
-    // shoulders. The ribs expand, the arms flare, then the animal drives off.
-    const ready=noticePulse(reaction);
-    const length=strideLength[kind]*1000*(run?1.17+.31*rush:1)*weight;
+    const gait=crawler?locomotion.insect(step,run,rush,weight):locomotion.human(kind,step,run,rush,weight);
     const {breath,push,voice,attack,tremor}=expression;
-    // The crawler braces on its front claws. The thin figure snaps its
-    // neck sideways. The heavy animal draws its shoulders back first.
+    const ready=noticePulse(reaction),drive=run*(1-closing*.5);
     const recoil=heavy?attack*61-push*40:crawler?attack*22-push*26:attack*45-push*24;
-    const rock=(heavy?18:12)*sway*(1-grab);
-    const dip=(heavy?13:9)*load*(.53+run)+13*ready;
-    const height=(crawler?139:heavy?212:263)-dip+air*(heavy?22:crawler?16:37);
-    const drive=run*(1-closing*.5), roll=(.054+.11*run)*wave;
-    const forward=crawler?178:heavy?43:45;
-    const lean=run*(crawler?31:heavy?44:62)+closing*37+ready*(crawler?17:heavy?-21:-14);
-    const pelvis=[rock,height,crawler?-132:-9];
-    const lift=height+(crawler?65:heavy?124:101)-dip*.5-run*(crawler?18:29)-closing*(crawler?12:41)+3.4*breath+ready*(crawler?25:heavy?31:23);
-    const chest=[rock*.55+9*wave+(heavy?-6:crawler?6:-13)*push,
-      lift+(heavy?6:4)*breath+(crawler?24:heavy?27:18)*push+recoil*.29,
+    const sway=crawler?gait.rock:gait.support;
+    const bounce=crawler?-gait.load*(5+run*5):gait.bounce;
+    const shift=(crawler?gait.rock*(15+6*run):gait.shift)*(1-grab);
+    const height=(crawler?124-12*run+bounce:gait.height)-ready*13;
+    const pelvis=[shift,height,crawler?-147:-9];
+    const twist=crawler?-.115*sway:gait.twist;
+    const hips=crawler?.09*sway:gait.hips;
+    const bank=(crawler?.097:heavy?.073:.053)*sway+(heavy?-.046:crawler?.037:-.12)*push;
+    // Hips carry the weight. The ribcage counter-rotates, and the eyes
+    // retain part of their height as the knees compress on contact.
+    const forward=crawler?183:heavy?38:34;
+    const lean=run*(crawler?16:heavy?35:51)+closing*38+ready*(crawler?18:heavy?-21:-14);
+    const chest=[shift*(crawler?-.72:.71)+(heavy?-6:crawler?8:-13)*push,
+      height+(crawler?47:heavy?132:109)-run*(crawler?6:heavy?17:23)-closing*(crawler?8:40)
+        +(heavy?9:7)*breath+ready*(crawler?28:heavy?32:24)+(crawler?24:heavy?27:18)*push+recoil*.29,
       pelvis[2]+forward+lean+(crawler?29:heavy?12:0)*push-recoil];
-    const neck=crawler?78:heavy?52:64;
-    const faceHeight=crawler?7:heavy?33:35;
-    const head=add(chest,yaw([sway*4,faceHeight+ready*(crawler?18:heavy?12:26)+breath*3+grab*28,
-      neck+19*closing+48*grab+ready*(crawler?11:20)],look*.68));
+    const neck=crawler?87:heavy?52:64;
+    const faceHeight=crawler?14:heavy?33:35;
+    const head=add(chest,yaw([sway*(crawler?-7:4),faceHeight+ready*(crawler?18:heavy?12:26)
+      +breath*3+grab*28-bounce*(crawler?.15:.4),neck+19*closing+48*grab+ready*(crawler?11:20)],look*.68));
     head[0]+=crawler?9*tremor:heavy?4*tremor:27*attack+7*tremor;
     head[1]+=crawler?26*attack-13*voice:heavy?21*attack+8*push:17*voice+6*tremor;
     head[2]+=crawler?26*voice+11*breath:heavy?25*voice:16*push+8*tremor;
-    const state={pelvis,chest,head,expression,feet:[],hands:[],footTurn:[],claw:[],grip:[],
-      gaze:look,twist:-.24*wave*(1+drive),hips:.19*wave,
-      bank:roll+(heavy?-.046:crawler?.037:-.12)*push,tilt:(heavy?.07:.11)*sway+(crawler?.19:heavy?-.095:-.27)*ready+(crawler?.065:.04)*breath,
+    const state={pelvis,chest,head,expression,feet:[],middle:[],hands:[],poles:[],
+      footTurn:[],wristPitch:[],claw:[],grip:[],gaze:look,twist,hips,bank,fold:.83*run,
+      hipRoll:crawler?0:(heavy?6:4)*sway,
+      tilt:(crawler?.108:heavy?.046:.054)*sway+(crawler?.19:heavy?-.095:-.27)*ready+(crawler?.065:.04)*breath,
       effort:drive+.75*ready,reach:grab,squat:closing*(heavy?.36:.14)};
     state.tilt+=crawler?.102*tremor-.19*push:heavy?.11*push-.19*attack:.42*attack-.31*push;
+    const r=specs[kind];
     for(const side of [-1,1]) {
-      const cycle=(step*.5+(side>0?.5:0))%1;
-      const f=clamp01((cycle-stance)/(1-stance)),lift=sin(pi*f)*weight;
-      const z=length*(stance*.5-cycle+ramp(f,0,1));
-      const ankle=heavy?46:crawler?27:48;
-      const foot=[side*((crawler?77:heavy?66:43)+closing*27+lift*12),
-        ankle+lift*(crawler?40:heavy?52:61)*(1+.63*run),z*(crawler?.78:heavy?.84:.96)-(crawler?124:0)];
-      state.feet.push(foot);
-      state.footTurn.push(lift*(.26+run*.46));
-      const reach=side*wave;
-      let hand;
+      const seize=ramp(closing,side<0?.17:.37,1);
+      let hand,claw;
       if(crawler) {
-        const other=(cycle+.5)%1;
-        const cross=clamp01((other-stance)/(1-stance));
-        const rise=sin(pi*cross)*weight;
-        hand=[side*(144+24*run+27*rise),72+rise*(63+run*49),
-          151+.82*length*(stance*.5-other+ramp(cross,0,1))];
-        state.claw.push(side*.1*rise);
-      } else {
-        const bend=(1+reach)*.5;
-        hand=[chest[0]+side*((heavy?142:125)+21*wave*side+26*run),
-          chest[1]-(heavy?166:183)+run*(15+87*bend)+(heavy?14:29)*bend+13*air,
-          chest[2]+(heavy?76:98)*reach*(1+.64*run)+run*26];
-        state.claw.push(side*(.18-.57*run*bend));
-      }
-      hand[0]+=side*ready*(crawler?16:heavy?24:39);
-      hand[1]+=ready*(crawler?17:heavy?31:46);
-      hand[2]+=ready*(crawler?19:heavy?39:22);
-      if(!crawler) {
+        const front=gait.foot(0,side),middle=gait.foot(1,side),rear=gait.foot(2,side);
+        state.feet.push(rear.point);
+        state.middle.push(middle.point);
+        state.footTurn.push(-rear.arc*.41);
+        hand=front.point;
+        state.poles.push([side*1.3,1.18,-.55]);
+        claw=side*(.09+.17*front.arc);
+      }else{
+        const foot=gait.foot(side);
+        foot.point[0]+=side*closing*19;
+        state.feet.push(foot.point);
+        state.footTurn.push(foot.angle);
+        const arm=gait.arm(side,r.arm[0],r.arm[1]);
+        const root=add(chest,yaw([side*r.shoulder,-side*r.shoulder*sin(bank),0],twist));
+        hand=add(root,yaw(arm.wrist,twist));
+        state.poles.push(mix(arm.elbow,[side*59,-81,-107],seize));
+        state.wristPitch.push(arm.flex*(1-seize));
+        claw=side*(.13-.22*run);
         hand[0]+=side*((heavy?26:43)*push+6*breath);
         hand[1]+=(heavy?24:9)*attack+10*tremor;
         hand[2]-=(heavy?35:13)*push;
       }
-      const seize=ramp(closing,side<0?.17:.37,1);
+      hand[0]+=side*ready*(crawler?16:heavy?24:39);
+      hand[1]+=ready*(crawler?17:heavy?31:46);
+      hand[2]+=ready*(crawler?19:heavy?39:22);
       const target=add(head,[side*(143-30*grab),-82+109*grab+side*9,155+32*grab]);
-      // Lift the planted claws before stretching across the ground plane.
       if(crawler)target[1]=Math.max(target[1],98+37*grab);
       state.hands.push(mix(hand,target,seize));
       state.grip.push(seize);
-      state.claw[state.claw.length-1]+=side*.44*seize;
+      state.claw.push(claw+side*.44*seize);
     }
     return state;
   }

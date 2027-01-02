@@ -203,43 +203,24 @@ window.drawBasementCrawl = (() => {
     ctx.restore();
   }
 
-  // Foot x/z, raised knee x/z/height, thickness. The last, slender pair
-  // are the former feelers, now probing the floor on the inside of the stride.
-  // The diagonally opposed groups take turns supporting the animal. During
-  // stance each tip moves backwards at walking speed before projection.
-  const pairs=[
-    [261,481,280,391,862,1.03],
-    [601,136,462,144,1029,.84],
-    [551,-248,463,-192,893,.76],
-    [199,-486,209,-410,736,.68],
-    [91,287,146,259,651,.42]
-  ];
+  // Project the eight independent footholds, not the finished silhouette.
   function legs(phase,direction,reach,bob,rock,run,rush,thrust,weight) {
-    const list=[], s=Math.sin(direction), c=Math.cos(direction);
-    // The same longer stride used for footstep timing. Shortening stance
-    // lets the legs gather under the body before they rake forwards again.
-    const length=1.08*1140/.689*(run ? 1.17+.31*rush : 1)*weight;
-    const stance=.52-.112*run;
-    function project(x,z,height){
+    const s=Math.sin(direction),c=Math.cos(direction);
+    function project(x,height,z){
       const depth=z*c-x*s;
       return {x:(x*c+z*s)*(1+.00023*depth), y:-height+depth*(.155-height*.00019),depth};
     }
-    for(const side of [-1,1]) for(let i=0;i<pairs.length;i++) {
-      const [fx,fz,kx,kz,ky,size]=pairs[i];
-      const opposite=(i%2===0)===(side>0);
-      const cycle=(phase+(opposite ? .5 : 0)+i*(.028-.012*run))%1;
-      const swing=clamp01((cycle-stance)/(1-stance));
-      const lift=Math.sin(Math.PI*swing)*weight;
-      const stride=length*(stance*.5-cycle+swing*swing*(3-2*swing));
-      const grab=i===0 ? ramp(reach,side<0 ? .075 : .14,side<0 ? .96 : 1) : 0;
-      const spread=fx*(1+run*.146);
-      const tip=project(side*(spread-(82-141*run)*lift),fz+stride,lift*(199+127*run));
-      const root=project(side*(63+i*4),fz*.13+thrust,714-bob-i*10);
+    const list=locomotion.spider(phase,run,rush,weight).map(limb=>{
+      const {pair,side,size,lift}=limb;
+      const grab=pair===0?ramp(reach,side<0?.075:.14,side<0?.96:1):0;
+      const root=project(side*(64+pair*5),714-bob-pair*14,limb.rootZ+thrust);
       root.x+=rock;
-      const knee=project(side*(kx+lift*55+run*104),kz+stride*.3+thrust,ky+lift*(124+88*run)-bob*.54);
-      const ankle=project(side*(spread+62-lift*(38-66*run)),fz+stride*.86,267+lift*(158+109*run));
-      list.push({pair:i,root,knee,ankle,tip,depth:knee.depth+270*grab,size:size*(1+.00038*knee.depth+grab*.55),side,grab,lift});
-    }
+      const [x,y,z]=limb.knee;
+      const knee=project(x,y-bob*.51,z+thrust*.73);
+      const ankle=project(...limb.ankle),tip=project(...limb.tip);
+      return {pair,side,lift,grab,root,knee,ankle,tip,depth:knee.depth+270*grab,
+        size:size*(1+.00038*knee.depth+grab*.55)};
+    });
     return list.sort((a,b)=>a.depth-b.depth);
   }
 
@@ -250,10 +231,10 @@ window.drawBasementCrawl = (() => {
     // Fold low on impact, spring forward off alternating diagonals, then
     // throw the shell out ahead of the abdomen. The eyes track the player.
     const {breath=0,voice=0,push=0,attack=0,tremor=0}=expression;
-    const drive=Math.sin(2*t-.27);
-    const thrust=run*(114-68*drive)*(1-reach)+48*roar+99*voice;
-    const rock=Math.sin(t)*(31+run*29)*(1-reach)+(action?.x||0)+18*tremor+6*breath;
-    const bob=(Math.cos(2*t+.45)*26-9+run*(122+88*drive))*(1-reach)+(action?.y||0)-68*roar-32*breath-83*push-46*attack;
+    const drive=weight*Math.sin(2*t-.27);
+    const thrust=run*(110-47*drive)*(1-reach)+48*roar+99*voice;
+    const rock=weight*(Math.sin(t+.63)*(24+run*24)+Math.sin(3*t-.3)*7)*(1-reach)+(action?.x||0)+18*tremor+6*breath;
+    const bob=(weight*(Math.cos(2*t+.45)*22+Math.sin(4*t+.6)*7)-9+run*(115+60*drive))*(1-reach)+(action?.y||0)-68*roar-32*breath-83*push-46*attack;
     ctx.save();
     ctx.scale(1/1140,1/1140);
     const limbs=legs(phase,direction,action?0:reach,bob,rock,run,rush,thrust,action?.32:weight);
@@ -278,12 +259,12 @@ window.drawBasementCrawl = (() => {
 
     ctx.save();
     ctx.translate(rock+thrust*Math.sin(direction),-699+bob);
-    ctx.rotate(.075*Math.sin(t+.11));
+    ctx.rotate(weight*.075*Math.sin(t+.11));
     ctx.drawImage(parts.mantle,-180,-172,360,333);
     ctx.restore();
 
     ctx.translate(rock+thrust*Math.sin(direction)*1.18,-750+bob+run*32-8*roar);
-    ctx.rotate((.068+.128*run)*Math.sin(t+.51)*(1-reach)+.11*Math.sin(headTurn-direction)+(action?.turn||0)+roar*.223+.076*tremor-.17*push);
+    ctx.rotate(weight*(.055+.109*run)*Math.sin(t+.51)*(1-reach)+.11*Math.sin(headTurn-direction)+(action?.turn||0)+roar*.223+.076*tremor-.17*push);
     const size=1.17+.15*reach+.16*run+.096*roar+.078*attack+.059*push;
     ctx.scale(size,size);
     ctx.translate(Math.sin(headTurn)*43,0);

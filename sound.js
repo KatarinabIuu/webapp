@@ -1,6 +1,7 @@
 // Each ground contact layers a short surface sound over the monster's low thud.
 // Columns: existing effect, source offset (s), playback rate, output length (s), gain.
 const stepLayers = {
+  ceramic:    [['tile',0,1,.457,.72]],
   collapse:   [['fall',0,1,1.055,.67]],
   brace:      [['nttWalking',2.09,1.18,.29,.47],['walking',.127,.84,.21,.56],['grit',0,1.34,.135,.27]],
   unbrace:    [['walking',.67,.73,.27,.71],['pageFlip',.638,.68,.28,.46],['grit',.065,.84,.32,.22]],
@@ -146,6 +147,31 @@ class SoundEngine {
     return buffer;
   }
 
+  // Several short, damped cracks and a few lighter chips landing. The
+  // existing final track supplies the heavy impact. Roll off the highs.
+  makeTileCrack() {
+    const rate=this.ctx.sampleRate;
+    const buffer=this.ctx.createBuffer(1,Math.ceil(rate*.46),rate);
+    const data=buffer.getChannelData(0);
+    let seed=83629;
+    const noise=()=>((seed=Math.imul(16807,seed)>>>0)/2147483648-1);
+    const cutoff=1-Math.exp(-2*Math.PI*2820/rate);
+    for(const [delay,amp] of [[.006,1],[.017,.71],[.039,.48],[.065,.47],[.105,.24],
+      [.149,.21],[.223,.26],[.274,.17],[.346,.15],[.37,.08]]) {
+      const start=Math.floor(delay*rate);
+      let band=0,bass=0;
+      const click=(800+510*noise())*Math.PI*2;
+      for(let i=start;i<Math.min(data.length,start+rate*.087);i++){
+        const t=(i-start)/rate;
+        band+=cutoff*(noise()-band);bass+=.12*(band-bass);
+        const edge=Math.min(1,t*2000)*Math.exp(-t*71)*amp;
+        data[i]+=edge*((band-bass)*1.56+.35*Math.sin(click*t)+.13*Math.sin(click*1.71*t));
+      }
+    }
+    for(let i=0;i<data.length;i++)data[i]=.83*Math.tanh(data[i]*1.4);
+    return buffer;
+  }
+
   primeFootsteps() {
     // Opening index.html directly blocks fetch for local files. Use media elements there.
     if (this.stepsPrimed) return;
@@ -153,8 +179,8 @@ class SoundEngine {
     this.localSteps = !this.ctx || (location.protocol === 'file:' && !this.sfxPaths.walking.startsWith('data:'));
     const names = new Set(Object.values(stepLayers).flat().map(([key]) => key));
     for (const key of names) {
-      if(key==='grit') {
-        if(this.ctx)this.stepBuffers[key]=this.makeScuff();
+      if(key==='grit'||key==='tile') {
+        if(this.ctx)this.stepBuffers[key]=key==='tile'?this.makeTileCrack():this.makeScuff();
         continue;
       }
       const path = this.sfxPaths[key];

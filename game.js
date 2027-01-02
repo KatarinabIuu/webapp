@@ -40,6 +40,9 @@ for(const file of new Set([...Object.values(roomMonsters), ...Object.values(stri
 window.gameState=structuredClone(initialState);
 warmEncounter('B2');
 
+// A short environmental scare can overlap a pursuit. An actual capture
+// takes priority and must cancel the delayed cleanup of this overlay.
+let stopFlush=null;
 function triggerSkibidiEvent() {
   if (window.gameState.isJumpscarePlaying || window.gameState.isGameOver) return;
   window.gameState.isJumpscarePlaying = true;
@@ -65,14 +68,17 @@ function triggerSkibidiEvent() {
   jsImg.classList.add('skibidi-active');
   jsLayer.classList.remove('hidden');
 
-  setTimeout(() => {
+  stopFlush=()=>{
+    clearTimeout(timer);
+    stopFlush=null;
     jsImg.classList.remove('skibidi-active', 'js-img-skibidi');
     jsImg.classList.add('js-img-monster');
     jsLayer.classList.add('hidden');
     jsLayer.style.backgroundColor = '#000000';
     if (jsTint) jsTint.classList.remove('hidden');
     window.gameState.isJumpscarePlaying = false;
-  }, 1300);
+  };
+  const timer=setTimeout(stopFlush,1300);
 }
 
 const byId = id => document.getElementById(id);
@@ -84,6 +90,7 @@ const view=new CorridorView(byId('world'));
 let level,enemy,roomTimer,toastTimer,walkDistance=0,clock=0;
 const spawnAfter=15;
 let stamina=1, winded=false, sinceEntry=0, grace=0, exposure=0;
+let stepPhase=0, bobAmplitude=0, lateral=0;
 let lastStep=0, nextStep=0, previousGoal='', previousHint='';
 const readyLevel=buildLevel('B2');
 function warmLevel(){
@@ -125,10 +132,17 @@ function updateLivesDisplay() {
 }
 
 
+// Dialogs can own the pointer without stopping the room clock or its AI.
+function worldRuns() {
+  return level && !playArea.classList.contains('hidden') && !roomTimer &&
+    !gameState.isGameClear && !gameState.isGameOver && (!gameState.isJumpscarePlaying || !!stopFlush) &&
+    !byId('help').open && !byId('settings').open && !document.hidden;
+}
+function usingObject() {
+  return gameState.isModalOpen || byId('atlas').open || !!stopFlush;
+}
 function canExplore() {
-  return level && !playArea.classList.contains('hidden') && !roomTimer && !gameState.isGameClear &&
-    !gameState.isGameOver && !gameState.isJumpscarePlaying && !gameState.isModalOpen &&
-    !byId('help').open && !byId('atlas').open && !document.hidden;
+  return worldRuns() && !usingObject();
 }
 function scheduleRoom(room,delay=200) {
   if(roomTimer || !levels[room]) return;
@@ -150,7 +164,7 @@ function placePlayer(from) {
     if(!clear)player.a+=level.grid[player.y+1|0][player.x|0]==='.'?(door.dx>0?1:-1)*Math.PI/2:Math.PI;
   } else [player.x,player.y,player.a]=level.start;
   player.pitch=0;
-  walkDistance=nextStep=lastStep=exposure=0;
+  walkDistance=nextStep=lastStep=exposure=stepPhase=bobAmplitude=lateral=0;
   stamina=1;winded=false;previousHint=null;
   byId('prompt').hidden=true;
   byId('danger').style.opacity=0;
@@ -237,12 +251,16 @@ function updateHud() {
 }
 
 function caught() {
-  if(!canExplore())return;
+  if(!worldRuns())return;
+  stopFlush?.();
+  gameState.isJumpscarePlaying=true;
+  if(gameState.isModalOpen)closePuzzleModal();
+  if(byId('atlas').open)byId('atlas').close();
   audio.creature?.reset();
   const pulled=shelter?.spot.kind;
   if(pulled)leaveShelter(true);
-  gameState.isJumpscarePlaying=true;
   gameState.captures++;
+  stepPhase=bobAmplitude=lateral=0;
   freeMouse();
   releaseControls(); showToast('');
   audio.stopSad();
@@ -290,8 +308,7 @@ function trySpawn() {
   else grace=1;
 }
 
-// Only new progress in this visit wakes a patrol early. Dialogs freeze
-// the resulting actor until play resumes. An ambient cue is not progress.
+// Only new progress in this visit wakes a patrol early, including reading a clue.
 function markProgress(flag) {
   if(gameState.flags[flag])return;
   gameState.flags[flag]=true;
@@ -299,11 +316,27 @@ function markProgress(flag) {
   trySpawn();
 }
 
+// Ease into a strafe and through reversals. Stop on key release so the
+// player never drifts past an item or out from behind cover.
+function sideStep(target,dt) {
+  if(!target || lateral*target<0)lateral=0;
+  lateral+=Math.max(-dt*15,Math.min(dt*15,target-lateral));
+  return lateral;
+}
+
+function viewMotion(moved,fast,dt) {
+  if(reducedMotion.matches || !preferences.bob) {bobAmplitude=0;return 0;}
+  stepPhase=(stepPhase+moved/(fast?.79:.71))%1;
+  const amplitude=moved>0?(fast?.012:.005):0;
+  bobAmplitude+=(amplitude-bobAmplitude)*(1-Math.exp(-dt*15));
+  return (Math.sin(stepPhase*Math.PI*2)*bobAmplitude+exposure*.0025*Math.sin(clock*14))*preferences.bob/100;
+}
+
 function stepWorld(dt,elapsed=dt) {
-  const input=readControls();
+  const input=usingObject()?{turn:0,forward:0,strafe:0,run:false}:readControls();
   player.a+=input.turn*dt*2.27;
   const running=!shelter&&input.run&&!winded&&stamina>0;
-  const moved=shelter?0:movePlayer(input.forward,input.strafe,dt,running);
+  const moved=shelter?0:movePlayer(input.forward,sideStep(input.strafe,dt),dt,running);
   const fast=running && moved>.001;
   let footfall=null;
   if(moved>0) {
@@ -335,6 +368,7 @@ function stepWorld(dt,elapsed=dt) {
     caught();
     return;
   }
+  if(shelter && enemy.peek && byId('atlas').open)byId('atlas').close();
   if(enemy.active) {
     // Set both feet down over a few frames on a turn or a search stop.
     // Don't reset the stride phase or fire a new footfall on resuming.
@@ -356,16 +390,15 @@ function stepWorld(dt,elapsed=dt) {
   }
   exposure+=(pressure-exposure)*Math.min(1,dt*8);
   byId('danger').style.opacity=reducedMotion.matches?0:exposure;
-  if(shelter){drawShelter();return;}
-  const bob=reducedMotion.matches?0:Math.sin(walkDistance*8.8)*(fast?.012:.005)+exposure*.004*Math.sin(clock*18);
-  view.draw(player,enemy,clock,bob);
+  if(shelter){bobAmplitude=0;drawShelter();return;}
+  view.draw(player,enemy,clock,viewMotion(moved,fast,dt));
   updateHud();
 }
 
 let lastFrame=0,slowFrames=0;
 function loop(now) {
   requestAnimationFrame(loop);
-  if(!canExplore()) {audio.creature?.pause();lastFrame=now;return;}
+  if(!worldRuns()) {audio.creature?.pause();lastFrame=now;return;}
   const delta=now-lastFrame;
   if(delta<1000/62) return;
   lastFrame=now;
@@ -391,6 +424,7 @@ function showEndScreen(id) {
   byId(id).querySelector('button').focus({preventScroll:true});
 }
 function resetGame(event) {
+  stopFlush?.();
   window.gameState = structuredClone(initialState);
   document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
   playArea.classList.remove('hidden');
@@ -409,7 +443,14 @@ byId('menu-btn').onclick = () => {
   byId('title-screen').classList.remove('hidden');
   audio.resetEffects();
 };
-byId('help-btn').onclick = () => byId('help').showModal();
+function showHelp(paused) {
+  const dialog=byId('help');
+  byId('help-title').textContent=paused?'일시정지':'플레이 방법';
+  byId('help-close').textContent=paused?'계속하기':'닫기';
+  dialog.showModal();
+  dialog.scrollTop=0;
+}
+byId('help-btn').onclick=()=>showHelp(false);
 
 function setIcon(button, name, title) {
   button.querySelector('use').setAttribute('href', '#' + name);

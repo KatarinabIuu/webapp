@@ -1,3 +1,16 @@
+const feedLens={
+  cctv:[-.97,1190,2200],side:[-1.32,186,2290],front:[0,263,2290],floor:[-.73,28,1820]
+};
+
+// Share one landing point between the held ankle, the shoulders, the dust
+// and the fractured tile. The body reaches the ground beyond the boot.
+function slamContact(pose,angle,floor) {
+  const depth=angle==='cctv'?.84:angle==='floor'?.93:angle==='side'?.91:1;
+  const x=pose.x*depth+.32*floor.x;
+  const floorY=floor.y+(angle==='cctv'?pose.x*.161:angle==='side'?pose.x*.049:0);
+  return {depth,x,y:floorY-pose.y*depth,floorY,impactX:x+242*pose.side*depth};
+}
+
 // A stroke is parameterised by the time of floor contact, so seeking,
 // slow frames and the four camera angles all share identical hit frames.
 // The ankle leads. The knee, trunk and arms trail the tug in that order.

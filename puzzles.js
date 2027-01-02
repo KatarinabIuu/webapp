@@ -5,12 +5,13 @@ let puzzleEntry = '';
 let puzzleResetTimer = null;
 
 function openPuzzleDialog(title, tag, contents) {
+  releaseControls();
   freeMouse();
   puzzleEntry = '';
   puzzleCard.innerHTML = `
     <div class="puzzle-heading">
       <h2 id="puzzle-title">${title}</h2>
-      <span>${tag}</span>
+      <span>${tag}<small class="live-note">실시간</small></span>
     </div>
     ${contents}
   `;
@@ -22,6 +23,7 @@ function openPuzzleDialog(title, tag, contents) {
 function closePuzzleModal() {
   clearTimeout(puzzleResetTimer);
   puzzleResetTimer = null;
+  puzzleEntry = '';
   puzzleDialog.close();
   window.gameState.isModalOpen = false;
   releaseControls();

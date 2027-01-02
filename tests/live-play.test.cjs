@@ -1,0 +1,113 @@
+// Exercise the shipped classic scripts without a window, sound device
+// or network. The mock holds only the controls read by these scenarios.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
+const {createContext,runInContext}=require('node:vm');
+const read=name=>readFileSync(join(__dirname,'..',name),'utf8');
+const html=read('index.html');
+const scripts=['stalker','puzzles','game','settings','controls'].map(s=>read(s+'.js')).join('\n');
+function page({storage=new Map(),reduce=false}={}) {
+  const elements=new Map(),timers=new Map();
+  let id=0;
+  function element(name){
+    const input=html.match(new RegExp('<input id="'+name+'"[^>]*>'))?.[0]||'';
+    const attributes=Object.fromEntries([...input.matchAll(/([a-z]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
+    const classes=new Set();
+    return Object.assign(new EventTarget(),attributes,{
+      defaultValue:attributes.value,style:{setProperty(){}},firstElementChild:{style:{}},open:false,
+      showModal(){this.open=true;},close(){this.open=false;},
+      setAttribute(k,v){this[k]=v;},focus(){},querySelector(){return {style:{},dataset:{length:4},classList:{add(){}}};},
+      classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k),toggle(){}},
+      getContext:()=>({canvas:{},createImageData:()=>({data:new Uint8ClampedArray(4)}),putImageData(){}})
+    });
+  }
+  function get(name) {
+    if(!elements.has(name))elements.set(name,element(name));
+    return elements.get(name);
+  }
+  const document=Object.assign(new EventTarget(),{getElementById:get,hasFocus:()=>true,
+    activeElement:{tagName:'DIV'},hidden:false});
+  const localStorage=storage&&{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+  const box=createContext({document,localStorage,performance,structuredClone,Image:class{},
+    addEventListener(){},matchMedia:s=>({matches:s.includes('reduced-motion')?reduce:true}),
+    requestAnimationFrame(){},setInterval(){},clearTimeout:n=>timers.delete(n),
+    setTimeout:fn=>{timers.set(++id,fn);return id;},CorridorView:class{pick(){return null}draw(){}},
+    strideSheets:{},directionSheets:{},captureSheets:{},buildLevel(){},warmEncounter(){},
+    audio:{playClick(){},stopSad(){},playFootstep(){}},playEncounter(){},
+    encounters:{'./B_ntt.png':{kind:'basement'}},clamp01:x=>Math.min(1,Math.max(x,0)),stepNumber:()=>0,
+    shelter:null
+  });
+  const js=s=>runInContext(s,box);
+  js('window=globalThis;\n'+scripts);
+  function live() {
+    js(`
+      level={id:'B1',goal:()=>'',grid:['##########','#........#','#........#','#........#','##########']};
+      enemy=new Stalker(level.grid,1.6,()=>.7);
+      Object.assign(player,{x:7.5,y:2.5,a:0});
+      Object.assign(enemy,{active:true,x:1.6,y:2.5,a:0,facing:0,headFacing:0,mode:'chase',reaction:0});
+      enemy.target(player.x,player.y);
+    `);
+  }
+  return {js,get,live,document,timers};
+}
+function change(input,value){input.value=String(value);input.oninput();}
+
+test('sensitivity applies to both relative axes, persists across loads and resets to the original speed',()=>{
+  const storage=new Map();
+  const p=page({storage});p.live();
+  change(p.get('mouse-sensitivity'),150);change(p.get('view-bob'),30);
+  const q=page({storage});q.live();
+  assert.equal(q.get('sensitivity-value').textContent,'150%');
+  assert.equal(q.get('bob-value').textContent,'30%');
+  q.js('document.pointerLockElement=stage');
+  q.document.dispatchEvent(Object.assign(new Event('mousemove'),{movementX:100,movementY:-30}));
+  assert.ok(Math.abs(q.js('player.a')-.435)<1e-7);
+  assert.ok(Math.abs(q.js('player.pitch')-.0765)<1e-7);
+  q.get('reset-settings').onclick();
+  assert.equal(q.js('preferences.sensitivity'),100);
+  assert.equal(page({storage}).js('preferences.bob'),70);
+});
+
+test('settings work without storage and the system motion preference wins',()=>{
+  const p=page({storage:null});p.live();
+  change(p.get('mouse-sensitivity'),1000);assert.equal(p.js('preferences.sensitivity'),200);
+  change(p.get('mouse-sensitivity'),-20);assert.equal(p.js('preferences.sensitivity'),20);
+  const max=p.js('Math.max(...Array.from({length:240},()=>Math.abs(viewMotion(.051,true,.02))))');
+  assert.ok(max>.0083&&max<=.0084);
+  change(p.get('view-bob'),0);
+  assert.equal(p.js('exposure=1;viewMotion(.05,true,.02)'),0);
+  const q=page({reduce:true});
+  assert.equal(q.get('view-bob').disabled,true);
+  assert.equal(q.js('viewMotion(.08,true,.05)'),0);
+});
+
+test('a chase advances behind a journal or map while movement and looking are locked',()=>{
+  for(const menu of ['openB1ClueModal()','atlas.showModal()']){
+    const {js,live}=page();live();
+    js(menu+'; held.add("KeyW");held.add("ArrowLeft");loop(50)');
+    assert.equal(js('canExplore()'),false);
+    assert.equal(js('worldRuns()'),true);
+    assert.ok(js('enemy.x>1.6&&enemy.strideTravel>0'));
+    assert.equal(js('player.x===7.5&&player.a===0'),true);
+    js('pausePlay();loop(22000)');
+    assert.equal(js('clock'),.05);
+    js('help.close();loop(22050)');
+    assert.equal(js('clock'),.1);
+    js('enemy.x=7.15;loop(22100)');
+    assert.equal(js('gameState.captures'),1);
+    assert.ok(js('!puzzleDialog.open&&!gameState.isModalOpen&&!atlas.open&&gameState.isJumpscarePlaying'));
+  }
+});
+
+test('catching the player cancels keypad error cleanup and preserves prior clues',()=>{
+  const {js,live,timers}=page();live();
+  js('markProgress("b1LogRead");openB1RoomPuzzle();for(const d of "1111")pressB1Switch(d)');
+  const id=js('puzzleResetTimer');
+  assert.ok(timers.has(id));
+  js('enemy.x=7.3;loop(35)');
+  assert.ok(!timers.has(id));
+  assert.ok(js('gameState.flags.b1LogRead && !gameState.flags.b1RoomPuzzleSolved'));
+  assert.ok(js('gameState.captures===1 && puzzleEntry===""&&!puzzleDialog.open'));
+});

@@ -1,5 +1,9 @@
 // One action per creature. The security camera, fallen recorder and both
 // clean shots see the same contacts, in the same room, from different angles.
+function feedFrameTime(cue,ms,reduced) {
+  if(!reduced)return ms;
+  return cue.stills[cue.cuts.reduce((n,at)=>n+Number(ms>=at),0)];
+}
 const drawSwallow=(()=>{
   const {stage,figure,prepare,add,mix}=creatureRig;
   const {cos,sin,PI}=Math;
@@ -26,11 +30,9 @@ const drawSwallow=(()=>{
     const now=swingPose(t,hits),lead=swingPose(t+131,hits);
     const hook=ramp(t,45,290),release=ramp(t,4530,5090);
     const rest=ramp(t,4530,5290);
-    const depth=angle==='cctv'?.84:angle==='floor'?.93:angle==='side'?.91:1;
-    const scale=depth*(.894+.044*now.carry);
     const floor=s.project([0,0,132]);
-    const floorY=floor.y+(angle==='cctv'?now.x*.161:angle==='side'?now.x*.049:0);
-    const x=now.x*depth+.32*floor.x,y=-now.y*depth+floorY;
+    const {depth,x,y,floorY}=slamContact(now,angle,floor);
+    const scale=depth*(.894+.044*now.carry);
     // The mantle winds up ahead of the boot. The rear arms press into
     // the ground on impact while the head and shell overshoot and recoil.
     const target=(lead.x*.36+now.side*now.impact*19)*(1-rest);
@@ -60,10 +62,9 @@ const drawSwallow=(()=>{
     c.restore();
     performer.loop(c,tip,top,now.roll,ramp(t,221,317)*(1-ramp(t,4480,4650)),t,scale);
     for(const [i,at] of hits.entries()){
-      const p=swingPose(at,hits);
-      const px=(p.x+242*p.side)*depth+.32*floor.x;
-      const py=floor.y+(angle==='cctv'?p.x*.161:angle==='side'?p.x*.049:0);
-      performer.dust(c,px,py,t-at,i===3?182:142);
+      if(t<at || t-at>410)continue;
+      const contact=slamContact(swingPose(at,hits),angle,floor);
+      performer.dust(c,contact.impactX,contact.floorY,t-at,i===3?182:142);
     }
   }
 
@@ -179,7 +180,9 @@ const drawSwallow=(()=>{
       performer.suspended(c,t,0,scale,.17*catchFoot+.21*gulp,.7-.33*pin,false,1-.66*lift);
       c.restore();
     });
-    figure(s,r,{chest,pelvis,head,feet,hands,bank:.13*side-.25*load,twist:.17*side,
+    const middle=[[-233-24*pin,21+26*catchFoot,-48+68*drag],
+      [236+18*lift,21+22*gulp,-43+64*drag]];
+    figure(s,r,{chest,pelvis,head,feet,middle,hands,bank:.13*side-.25*load,twist:.17*side,
       tilt:.16*side-.33*load+.28*gulpRoll,effort:gulp,gaze:-.13*load,
       claw:[-.27-.41*lift+.29*rest,.18+.3*lift],clawBias:[193,0],
       grip:[1-open,0],poles:[[-1,1,-.61],[1,.96,-.62]]});
@@ -273,10 +276,8 @@ const drawSwallow=(()=>{
   function draw(ctx,kind,ms,reduced,angle='side') {
     if(!warm(kind))return;
     const cues=feedCues[kind];
-    const t=reduced?cues.stills[cues.cuts.reduce((n,at)=>n+Number(ms>=at),0)]:ms;
-    const yaw={cctv:-.97,side:-1.32,front:0,floor:-.73}[angle];
-    const eye={cctv:1190,side:186,front:263,floor:28}[angle];
-    const space=stage(ctx,yaw,eye,angle==='cctv'?2200:angle==='floor'?1820:2290);
+    const t=feedFrameTime(cues,ms,reduced);
+    const space=stage(ctx,...feedLens[angle]);
     space.expression=vocalPose(kind,t/1000,{slot:'final',age:t/1000});
     ctx.save();ctx.scale(1/500,1/500);
     actions[kind](space,t,angle);

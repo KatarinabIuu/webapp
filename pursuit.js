@@ -11,7 +11,7 @@ const strideFrames = {
 
 // Distance for a single footfall (or a tentacle pulling the body forward).
 // Audio uses this exact phase, including when a patrol turns into a sprint.
-const strideLength = {basement:.54, library:.53, restaurant:.46, exit:.7};
+const strideLength = {basement:.405, library:.53, restaurant:.346, exit:.546};
 function stepNumber(kind, travel) {
   return travel / strideLength[kind];
 }
