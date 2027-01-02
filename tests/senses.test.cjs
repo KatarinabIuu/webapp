@@ -100,24 +100,28 @@ test('a newer microphone event changes the trail and a hidden speaker triggers a
   assert.ok(s.peek.age>0);
 });
 
-test('giant matches walk and sprint on screen, reaches its cap at 2 s and resets on sight',()=>{
+test('the giant always walks on screen and takes three full seconds out of sight to reach top speed',()=>{
   for(const fps of [20,30,60,120]){
     const s=actor('exit'),p={x:10.5,y:3.5,a:Math.PI};
-    const lens={running:false,halfWidth:.8};
+    const lens={halfWidth:.8};
     s.watch(p,2,lens);
     assert.equal(s.watched,true);
     assert.equal(s.giantSpeed,playerPace.walk);
-    lens.running=true;
-    s.watch(p,.02,lens);
-    assert.equal(s.giantSpeed,playerPace.run);
     p.a=0;
-    for(let i=1;i<=fps*2;i++){
+    for(let i=1;i<=fps*3;i++){
       s.watch(p,1/fps,lens);
-      const speed=playerPace.run*(1+1.5*i/(2*fps));
+      const speed=playerPace.walk+(7.75-playerPace.walk)*i/(3*fps);
       assert.ok(Math.abs(speed-s.giantSpeed)<1e-9);
+      if(i<fps*3)assert.ok(s.giantSpeed<7.75);
     }
-    s.watch(p,5,lens);assert.equal(s.giantSpeed,7.75);
-    p.a=Math.PI;s.watch(p,.001,lens);assert.equal(s.giantSpeed,3.1);
+    assert.equal(s.giantSpeed,7.75);
+    s.watch(p,5,lens);
+    assert.equal(s.giantSpeed,7.75);
+    p.a=Math.PI;
+    s.watch(p,.001,lens);
+    assert.equal(s.giantSpeed,playerPace.walk);
+    assert.equal(s.unseen,0);
+    assert.equal(s.rush,0);
   }
 });
 
@@ -133,9 +137,9 @@ test('obstructions and FOV matter to the giant and actual movement obeys the spe
   assert.equal(behind.watched,false);
   assert.equal(behind.mode,'patrol');
   s.mode='chase';
-  for(let i=0;i<50;i++){
+  for(let i=0;i<65;i++){
     p.x=s.x+6;p.a=0;
-    const before=s.x;s.update(.05,p,null,{running:true});
+    const before=s.x;s.update(.05,p,i%7===0?'run':null);
     assert.ok(Math.abs(s.x-before-.05*s.giantSpeed)<1e-7);
   }
   assert.equal(s.giantSpeed,7.75);
@@ -145,18 +149,25 @@ test('obstructions and FOV matter to the giant and actual movement obeys the spe
   assert.ok(Math.abs(s.x-before-.05*1.85)<1e-7);
 });
 
-test('stamina running out cannot slow an unseen giant, and a clear glance still can',()=>{
+test('a glance clears the charge before movement and a second look away starts from zero',()=>{
   const s=actor('exit'),p={x:13.5,y:3.5,a:0};
-  s.watch(p,.76,{running:true});
-  const before=s.giantSpeed;
-  s.watch(p,.02,{running:false});
-  assert.ok(s.giantSpeed>before);
-  s.watch(p,1.22,{running:false});
+  s.mode='chase';
+  s.update(.05,p,'run',{elapsed:2.95});
+  assert.ok(s.giantSpeed<7.75);
+  s.update(.05,p,'run');
   assert.equal(s.giantSpeed,7.75);
+  assert.equal(s.rush,1);
   p.a=Math.PI;
-  s.watch(p,.025);
+  const before=s.travel;
+  s.update(.05,p,'run');
   assert.equal(s.giantSpeed,playerPace.walk);
+  assert.ok(Math.abs(s.travel-before-.05*playerPace.walk)<1e-9);
   assert.equal(s.unseen,0);
+  assert.equal(s.rush,0);
+  p.a=0;
+  s.update(.05,p,'run',{elapsed:1.5});
+  assert.equal(s.rush,.5);
+  assert.ok(Math.abs(s.giantSpeed-4.8)<1e-9);
 });
 
 test('following a voice is faster than roaming, without claiming a visual discovery',()=>{

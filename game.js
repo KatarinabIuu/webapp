@@ -368,7 +368,7 @@ function stepWorld(dt,elapsed=dt,voice=0) {
   if(voice>0&&enemy.active)enemy.hearVoice(player,voice);
   const camera=enemy.kind==='exit'?{
     halfWidth:view.canvas.width/(2*view.focal),
-    running:fast,covered:usingObject(),elapsed
+    covered:usingObject(),elapsed
   }:undefined;
   if(shelter&&enemy.active&&camera)enemy.watch(player,elapsed,camera);
   if(shelter?stepShelter(dt):enemy.active&&enemy.update(dt,player,footfall,camera)) {

@@ -40,6 +40,7 @@ function rotateTowards(from,to,amount) {
 
 const breathLimit=2.8;
 const playerPace={walk:1.85,run:3.1};
+const giantCharge={seconds:3,topSpeed:playerPace.run*2.5};
 
 class Stalker {
   constructor(grid, speed = 1.6, random = () => Math.random(), kind = 'basement') {
@@ -70,7 +71,7 @@ class Stalker {
     this.active = this.visible = this.caught = false;
     this.mode = 'idle';
     this.voiceTrail=this.watched=false;
-    this.giantSpeed=this.unseenBase=playerPace.walk;
+    this.giantSpeed=playerPace.walk;
     this.unseen=0;
     // Count actual discoveries, including witnessed or failed hides.
     this.notices = 0;
@@ -504,10 +505,11 @@ class Stalker {
     this.a=heading;
     const pursuit = this.mode==='chase' || this.mode==='extract';
     const giant=this.kind==='exit';
-    if(giant)this.rush=this.unseen/2;
-    else if(!pursuit)this.rush=0;
-    else if(!tracking)this.rush=Math.max(0,this.rush-dt*2.8);
-    else this.rush=Math.max(0,this.rush-.8*Math.max(0,turn-.45*dt));
+    if(!giant) {
+      if(!pursuit)this.rush=0;
+      else if(!tracking)this.rush=Math.max(0,this.rush-dt*2.8);
+      else this.rush=Math.max(0,this.rush-.8*Math.max(0,turn-.45*dt));
+    }
     if (Math.abs(signedAngle(this.a-this.facing))>1.08) return;
     if(!giant && pursuit && tracking)this.rush=Math.min(1,this.rush+dt/1.9);
     const hurry=this.mode==='inspect' && this.hiding?.returning;
@@ -597,12 +599,12 @@ class Stalker {
     const forward=dx*Math.cos(a)+dy*Math.sin(a),side=dy*Math.cos(a)-dx*Math.sin(a);
     const inFrame=forward>.12 && Math.abs(side)<=forward*(camera.halfWidth??.83)+.13;
     this.watched=!!(!camera.covered && inFrame && clearLine(this.grid,player.x,player.y,this.x,this.y));
-    const pace=camera.running?playerPace.run:playerPace.walk;
-    // Releasing Shift or running out of stamina cannot brake a giant
-    // behind you. Only a clear look resets its two-second acceleration.
-    this.unseenBase=this.watched||!this.unseen?pace:Math.max(this.unseenBase,pace);
-    this.unseen=this.watched?0:Math.min(2,this.unseen+Math.max(0,dt));
-    this.giantSpeed=this.unseenBase+(playerPace.run*2.5-this.unseenBase)*this.unseen/2;
+    // Reset before this step moves the giant. The player's sprint never
+    // changes its walking speed or the time needed for a fresh charge.
+    const away=this.watched?0:this.unseen+Math.max(0,dt);
+    this.unseen=away>=giantCharge.seconds-1e-9?giantCharge.seconds:away;
+    this.rush=this.unseen/giantCharge.seconds;
+    this.giantSpeed=playerPace.walk+(giantCharge.topSpeed-playerPace.walk)*this.rush;
   }
 
   sense(dt,player,loudStep) {
@@ -639,7 +641,7 @@ class Stalker {
       }
     }
     if(this.mode!=='patrol')this.investigate=-1;
-    if (this.mode!=='chase') this.rush=0;
+    if (this.mode!=='chase' && this.kind!=='exit') this.rush=0;
     const look = Math.atan2(dy,dx);
     if (this.reaction > 0) {
       if (seen) this.a = look;

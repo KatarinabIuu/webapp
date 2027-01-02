@@ -197,3 +197,27 @@ test('game audio mute does not silence player footsteps or a mic pulse during ma
   js('help.open=true;player.x=7.5;loop(500)');
   assert.equal(js('enemy.gx'),8.5);
 });
+
+test('backpedalling at a sprint gains ground immediately when looking back at a charging giant',()=>{
+  const {js,live}=page();live();
+  js(`
+    level.id='EXIT';
+    encounters[roomMonsters.EXIT]={kind:'exit'};
+    view.canvas={width:960};
+    view.focal=600;
+    enemy.kind='exit';
+    stepWorld(.05,3);
+  `);
+  assert.equal(js('enemy.giantSpeed'),7.75);
+  const start=js('player.x-enemy.x');
+  js(`
+    player.a=Math.PI;
+    held.add('KeyS');
+    held.add('ShiftLeft');
+    for(let i=0;i<6;i++) stepWorld(.05);
+  `);
+  assert.equal(js('enemy.watched && enemy.unseen===0 && enemy.rush===0'),true);
+  assert.equal(js('enemy.giantSpeed'),js('playerPace.walk'));
+  const gained=js('player.x-enemy.x')-start;
+  assert.ok(Math.abs(gained-(3.1-1.85)*.3)<1e-9);
+});
