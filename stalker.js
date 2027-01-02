@@ -1,5 +1,8 @@
 // A segment may not pass through the seam where two solid tiles meet.
 function clearLine(grid, x0, y0, x1, y1) {
+  return !grid.furniture?.crosses(x0,y0,x1,y1,0,true) && wallLine(grid,x0,y0,x1,y1);
+}
+function wallLine(grid, x0, y0, x1, y1) {
   let x = Math.floor(x0), y = Math.floor(y0);
   const endX = Math.floor(x1), endY = Math.floor(y1);
   if (grid[y]?.[x] !== '.' || grid[endY]?.[endX] !== '.') return false;
@@ -51,7 +54,8 @@ class Stalker {
       if (grid[y][x+1] === '.') cells.push(i+1);
       if (grid[y-1]?.[x] === '.') cells.push(i-w);
       if (grid[y+1]?.[x] === '.') cells.push(i+w);
-      return cells;
+      if(!grid.furniture)return cells;
+      return cells.filter(j=>!grid.furniture.crosses(x+.5,y+.5,this.cx(j),this.cy(j),.19));
     });
     this.distance = new Int32Array(n);
     this.parent = new Int32Array(n);
@@ -112,7 +116,7 @@ class Stalker {
         let exposed=0;
         for(let n=1;n<=4;n++){
           const end=start+n*inc;
-          if(!this.links[end]?.length)break;
+          if(!this.links[end-inc]?.includes(end))break;
           const ex=this.cx(end),ey=this.cy(end);
           const range=Math.hypot(ex-player.x,ey-player.y);
           if(range>7.5 || !clearLine(this.grid,ex,ey,player.x,player.y))continue;
@@ -187,6 +191,9 @@ class Stalker {
     }
     this.gx = Math.max(this.cx(i)-.3,Math.min(this.cx(i)+.3,x));
     this.gy = Math.max(this.cy(i)-.3,Math.min(this.cy(i)+.3,y));
+    if(this.grid.furniture?.crosses(this.cx(i),this.cy(i),this.gx,this.gy,.19)) {
+      this.gx=this.cx(i);this.gy=this.cy(i);
+    }
     return true;
   }
 
@@ -271,9 +278,12 @@ class Stalker {
   startInspection(returning=false) {
     const h=this.hiding;
     // In a narrow aisle keep the creature clear of the opposite wall.
-    const room=clearLine(this.grid,h.x,h.y,h.x+h.dx*1.5,h.y+h.dy*1.5);
-    const reach=room ? 1.2 : .76;
-    if (!this.target(h.x+h.dx*reach,h.y+h.dy*reach)) return false;
+    const reach=[1.2,.76,.54,.4,.28].find(d=>{
+      const x=h.x+h.dx*d,y=h.y+h.dy*d;
+      return clearLine(this.grid,h.x,h.y,x+h.dx*.195,y+h.dy*.195) &&
+        !this.grid.furniture?.crosses(h.x,h.y,x,y) && (!this.grid.furniture || this.grid.furniture.open(x,y,.19));
+    });
+    if(!reach || !this.target(h.x+h.dx*reach,h.y+h.dy*reach)) return false;
     h.returning=returning;
     if (returning) this.reaction=.27;
     this.mode='inspect';
@@ -455,9 +465,10 @@ class Stalker {
   // Sweeping all four corners of the body allows route shortcuts without
   // sliding through walls or clipping a pillar on a diagonal.
   canWalk(x,y) {
+    if(this.grid.furniture?.crosses(this.x,this.y,x,y,.19))return false;
     for (let ox=-.19; ox<=.19; ox+=.38) {
       for (let oy=-.19; oy<=.19; oy+=.38) {
-        if (!clearLine(this.grid,this.x+ox,this.y+oy,x+ox,y+oy)) return false;
+        if (!wallLine(this.grid,this.x+ox,this.y+oy,x+ox,y+oy)) return false;
       }
     }
     return true;
@@ -605,7 +616,8 @@ class Stalker {
     for (let i=0; i<steps; i++) {
       this.sense(Math.max(0,dt)/steps,player,i===0&&heard&&running);
       this.visible = clearLine(this.grid,this.x,this.y,player.x,player.y);
-      if (this.reaction <= 0 && this.visible && Math.hypot(player.x-this.x,player.y-this.y) < .74) {
+      if (this.reaction <= 0 && this.visible && Math.hypot(player.x-this.x,player.y-this.y) < .74 &&
+          !this.grid.furniture?.crosses(this.x,this.y,player.x,player.y)) {
         this.caught = true;
         return true;
       }

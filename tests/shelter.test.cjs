@@ -12,7 +12,7 @@ function tab() {
   return {getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
 }
 
-function setup(sessionStorage) {
+function setup(sessionStorage,id='library') {
   const player={x:1.7,y:4.5},spot={kind:'hideLocker',cx:1.01,cy:4.5,dx:1,dy:0};
   const grid=Array.from({length:10},(_,i)=>!i||i===9?'#'.repeat(14):'#'+'.'.repeat(12)+'#');
   const calls=[],nodes={span:{},b:{},em:{style:{}}};
@@ -23,7 +23,7 @@ function setup(sessionStorage) {
   };
   let down=false;
   const mock={
-    sessionStorage,spot,level:{id:'library'},clock:0,byId:()=>button,
+    sessionStorage,spot,level:{id},clock:0,byId:()=>button,
     holdingBreath:()=>down,audio:{playFootstep:(...args)=>calls.push(args),playPulse(){},playBreath(){}}
   };
   const api=runInNewContext(scripts+'\nlet enemy;\n'+`
@@ -126,7 +126,7 @@ test('without the guide only input and remaining air can change the breathing di
 });
 
 test('the final foot plant and withdrawal occur once per look and swap sides on a return',()=>{
-  const ctx=setup(tab()),s=ctx.enter();
+  const ctx=setup(tab(),'B2'),s=ctx.enter();
   for(const returning of [false,true]) {
     ctx.until(()=>s.peek?.returning===returning);
     const p=s.peek;
@@ -141,4 +141,15 @@ test('the final foot plant and withdrawal occur once per look and swap sides on 
   const sounds=ctx.calls.filter(([k])=>['brace','unbrace'].includes(k));
   assert.deepEqual(sounds.map(([k,pan])=>[k,Math.sign(pan)]),
     [['brace',-1],['unbrace',1],['brace',1],['unbrace',-1]]);
+});
+
+test('a library inspection has no approach, plant or withdrawal steps, including a fake exit',()=>{
+  const ctx=setup(tab(),'library'),s=ctx.enter();
+  for(const returning of [false,true]){
+    ctx.until(()=>s.peek?.returning===returning);
+    ctx.until(()=>s.peek.phase==='hold',true);
+    ctx.until(()=>s.peek.phase==='retreat',true);
+    ctx.until(()=>!s.peek);
+  }
+  assert.deepEqual(ctx.calls,[]);
 });

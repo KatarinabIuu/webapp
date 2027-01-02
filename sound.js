@@ -16,7 +16,6 @@ const stepLayers = {
   walkLeft: [['walking',.134,1,.178,.39]],
   walkRight: [['walking',.682,1,.182,.40]],
   basement:   [['pageFlip', .662, .54, .280, .54], ['nttWalking', 2.105, 1.65, .215, .40]],
-  library:    [['walking',  .134, 1.1, .140, .90], ['nttWalking',  .114, 2.65, .138, .26]],
   restaurant: [['pageFlip', .665, .93, .158, .57], ['nttWalking', 3.105, 2.20, .172, .38]],
   exit:       [['walking',  .682, .72, .225, .95], ['nttWalking',  .114, 1.86, .235, .53]]
 };

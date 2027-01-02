@@ -1,5 +1,5 @@
-// CPU ray casting. All map geometry is a 2D occupancy grid. One ray per
-// column supplies wall pixels, interaction picking and sprite occlusion.
+// One ray per column supplies wall pixels and their depths. Furniture
+// uses those depths for occlusion and fills in a per-pixel interaction mask.
 const lightingScale=12;
 function bakeLights(level) {
   const {grid,w,h,lights}=level, s=lightingScale, stride=w*s;
@@ -11,7 +11,7 @@ function bakeLights(level) {
     let flux=0;
     for(const [lx,ly] of lights) {
       const dx=x-lx-.5,dy=y-ly-.5,r=dx*dx+dy*dy;
-      if(r<15 && clearLine(grid,x,y,lx+.5,ly+.5)) flux+=(1-r/15)/(1+.72*r);
+      if(r<15 && wallLine(grid,x,y,lx+.5,ly+.5)) flux+=(1-r/15)/(1+.72*r);
     }
     // Wall/floor contact shading is baked, never recomputed in the pixel loop.
     const edge=Math.min(grid[ty][tx-1]==='#'?x-tx:1,grid[ty][tx+1]==='#'?tx+1-x:1,
@@ -57,7 +57,6 @@ class CorridorView {
     this.image=this.ctx.createImageData(w,h);
     this.pixels=new Uint32Array(this.image.data.buffer);
     this.z=new Float32Array(w);
-    this.targets=new Array(w);
   }
 
   load(level) {
@@ -66,30 +65,23 @@ class CorridorView {
     this.tiles={};
     for(const [name,mat] of Object.entries(this.materials)) this.tiles[name]=fieldTexture(mat);
     this.lightMap=bakeLights(level);
+    this.props=new PropView(level,this.lightMap);
     this.lamps=new Uint8Array(level.w*level.h);
     for(const key of level.lamps) this.lamps[key]=1;
+    const mounted=new Set(level.fixtures.filter(o=>!o.body.island).map(o=>(o.y*level.w+o.x)+o.face));
     this.walls=[];
     for(let face of ['N','E','S','W']) {
       const wall=[];
       for(let i=0;i<level.w*level.h;i++) {
         const item=level.faces.get(i+face);
         const variant=((i*157+face.charCodeAt(0)*41)%101);
-        const feature=level.theme==='library' ? variant<64 : variant<17 ||
-          (level.id==='B2' && i===7*level.w+7 && face==='S');
+        const feature=!mounted.has(i+face) && variant<(level.theme==='library'?64:17);
         if(!item) wall.push({pixels:feature?this.tiles.accent:this.tiles.wall});
         else {
-          const make=active=>{
-            const ctx=makeSurface(256,256);
-            ctx.drawImage(this.materials.wall,0,0);
-            if(item.kind==='sign') stencil(ctx,item.code,item.name);
-            else ctx.drawImage(makeFixture(item.kind,item.label,active),0,0);
-            return fieldTexture(ctx.canvas);
-          };
-          if(item.kind==='sign') wall.push({pixels:make(false)});
-          else {
-            item.art=item.hide?[make(false)]:[make(false),make(true)];
-            wall.push({item,pixels:item.art[0]});
-          }
+          const ctx=makeSurface(256,256);
+          ctx.drawImage(this.materials.wall,0,0);
+          stencil(ctx,item.code,item.name);
+          wall.push({pixels:fieldTexture(ctx.canvas)});
         }
       }
       this.walls[face]=wall;
@@ -102,7 +94,6 @@ class CorridorView {
     const {grid,w:cols}=level;
     const x=player.x,y=player.y,dx=Math.cos(player.a),dy=Math.sin(player.a);
     const mid=h*(.5+sway+(player.pitch||0)), aboveEye=f*(1-eye), belowEye=f*eye, s=lightingScale, stride=cols*s;
-    this.horizon=mid/h;
     const electric=level.id==='B2'&&!gameState.flags.b2PowerOn?.86:1;
     const pulse=electric*(reducedMotion.matches?1:.985+.012*Math.sin(clock*4)+.003*Math.sin(clock*19));
     const data=tiles.floor,ceil=tiles.ceiling,bulb=tiles.light;
@@ -142,24 +133,23 @@ class CorridorView {
       z[col]=dist;
       const face=side?(sx>0?'W':'E'):(sy>0?'N':'S');
       const hit=this.walls[face][ty*cols+tx];
-      this.targets[col]=hit.item;
       const hx=x+rx*dist,hy=y+ry*dist;
       let a=(side?hy:hx)*256&255;
       if(side?sx<0:sy>0) a=255-a;
-      const tex=hit.item?hit.item.art[+hit.item.active()]:hit.pixels;
+      const tex=hit.pixels;
       const lx=hx-(side?sx*.21:0),ly=hy-(side?0:sy*.21);
       const lm=lightMap[(ly*s|0)*stride+(lx*s|0)]||.22;
-      const lit=hit.item?Math.max(lm,.76):lm;
-      const shade=Math.min(256,(lit*211+46)*(side?.90:1)*pulse/(1+.012*dist*dist));
+      const shade=Math.min(256,(lm*211+46)*(side?.90:1)*pulse/(1+.012*dist*dist));
       const height=f/dist, top=mid-height*(1-eye), end=Math.min(h,Math.ceil(top+height-.5));
       const first=Math.max(0,Math.ceil(top-.5)), step=256/height;
       let v=(first+.5-top)*step;
       for(let j=first;j<end;j++,v+=step) {
         const c=tex[(v<<8)+a];
-        const k=hit.item&&((c&255)>234||(c>>8&255)>234)?244:shade*(1-.000006*(v-66)*(v-66))|0;
+        const k=shade*(1-.000006*(v-66)*(v-66))|0;
         pixels[j*w+col]=tint(c,k);
       }
     }
+    this.props.draw(pixels,{w,h,x,y,a:player.a,eye,mid,f,pulse},z);
     ctx.putImageData(this.image,0,0);
     // Small halos stay in the ceiling plane and disappear behind partitions.
     ctx.save();
@@ -182,7 +172,7 @@ class CorridorView {
     const {x,y,a}=player,dx=enemy.x-x,dy=enemy.y-y;
     const d=dx*Math.cos(a)+dy*Math.sin(a);
     if(d<.12) return;
-    const {ctx,canvas,z,focal:f}=this;
+    const {ctx,canvas,focal:f}=this;
     const cx=canvas.width/2+(dy*Math.cos(a)-dx*Math.sin(a))*f/d;
     // The player camera is recessed behind the slats. Leave enough depth
     // for the actor to reach the opening without intersecting the lens.
@@ -190,15 +180,7 @@ class CorridorView {
     const size=f/depth, foot=mid+size*eye;
     const left=Math.max(0,Math.floor(cx-1.5*size)),right=Math.min(canvas.width,Math.ceil(cx+1.5*size));
     ctx.save();ctx.beginPath();
-    let visible=false;
-    for(let i=left;i<right;) {
-      if(z[i]<d-.04){i++;continue;}
-      const begin=i++;
-      while(i<right&&z[i]>=d-.04)i++;
-      ctx.rect(begin,0,i-begin,canvas.height);
-      visible=true;
-    }
-    if(visible) {
+    if(this.props.mask(ctx,left,right,d)) {
       ctx.clip();
       ctx.translate(cx,foot);
       ctx.scale(size,size);
@@ -213,15 +195,7 @@ class CorridorView {
     ctx.restore();
   }
 
-  pick(ratio=.5, row=.5) {
-    const w=this.canvas.width,mid=Math.floor(w*ratio);
-    // A small tolerance in screen space only applies to the nearest visible face.
-    for(let r=0;r<w*.065;r++) for(const col of [mid+r,mid-r]) {
-      const item=this.targets[col];
-      if(!item || this.z[col]>this.z[mid]+.55) continue;
-      if(Math.abs((row??.5)-(this.horizon??.5))*this.canvas.height>this.focal*.55/this.z[col]+12) continue;
-      return {item,distance:Math.hypot(player.x-item.cx,player.y-item.cy)};
-    }
-    return null;
+  pick(ratio=.5,row=null) {
+    return this.props?.pick(ratio,row);
   }
 }

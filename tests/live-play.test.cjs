@@ -7,7 +7,7 @@ const {join}=require('node:path');
 const {createContext,runInContext}=require('node:vm');
 const read=name=>readFileSync(join(__dirname,'..',name),'utf8');
 const html=read('index.html');
-const scripts=['stalker','puzzles','game','settings','controls'].map(s=>read(s+'.js')).join('\n');
+const scripts=['furniture','stalker','puzzles','game','settings','controls'].map(s=>read(s+'.js')).join('\n');
 function page({storage=new Map(),reduce=false}={}) {
   const elements=new Map(),timers=new Map();
   let id=0;
@@ -35,8 +35,8 @@ function page({storage=new Map(),reduce=false}={}) {
     requestAnimationFrame(){},setInterval(){},clearTimeout:n=>timers.delete(n),
     setTimeout:fn=>{timers.set(++id,fn);return id;},CorridorView:class{pick(){return null}draw(){}},
     strideSheets:{},directionSheets:{},captureSheets:{},buildLevel(){},warmEncounter(){},
-    audio:{playClick(){},stopSad(){},playFootstep(){}},playEncounter(){},
-    encounters:{'./B_ntt.png':{kind:'basement'}},clamp01:x=>Math.min(1,Math.max(x,0)),stepNumber:()=>0,
+    audio:{playClick(){},stopSad(){},playFootstep(){},playPlayerStep(){}},playEncounter(){},
+    encounters:{'./B_ntt.png':{kind:'basement'},'./library_ntt.png':{kind:'library'}},clamp01:x=>Math.min(1,Math.max(x,0)),stepNumber:()=>0,
     shelter:null
   });
   const js=s=>runInContext(s,box);
@@ -84,7 +84,8 @@ test('settings work without storage and the system motion preference wins',()=>{
 });
 
 test('a chase advances behind a journal or map while movement and looking are locked',()=>{
-  for(const menu of ['openB1ClueModal()','atlas.showModal()']){
+  for(const menu of ['openB1ClueModal()','atlas.showModal()','openB1RoomPuzzle()','handleB1RightLocker()',
+    'openVendingPuzzle()','openRestaurantKeypad()']){
     const {js,live}=page();live();
     js(menu+'; held.add("KeyW");held.add("ArrowLeft");loop(50)');
     assert.equal(js('canExplore()'),false);
@@ -110,4 +111,50 @@ test('catching the player cancels keypad error cleanup and preserves prior clues
   assert.ok(!timers.has(id));
   assert.ok(js('gameState.flags.b1LogRead && !gameState.flags.b1RoomPuzzleSolved'));
   assert.ok(js('gameState.captures===1 && puzzleEntry===""&&!puzzleDialog.open'));
+});
+
+test('a brief clue keeps WASD and sprint until keyup, while opening a puzzle releases input',()=>{
+  const {js,live,document}=page();live();
+  const press=(code,up=false)=>document.dispatchEvent(Object.assign(new Event(up?'keyup':'keydown'),{code}));
+  js(`
+    audio.playPageFlip=()=>{};
+    const item={body:{island:false},label:'책',action:handleLibraryBossBook};
+    view.pick=()=>({distance:.8,item});
+    player.x=5;
+  `);
+  const keys=['KeyW','KeyD','ShiftLeft'];
+  keys.forEach(code=>press(code));
+  js('stepWorld(.025)');
+  const stride=js('walkDistance'),drift=js('lateral');
+  press('KeyE');press('KeyE',true);
+  assert.ok(js('gameState.flags.libraryBossClueFound && canExplore()'));
+  assert.equal(js('lateral'),drift);
+  js('stepWorld(.025)');
+  assert.ok(js('walkDistance')-stride>.076);
+  keys.forEach(code=>press(code,true));
+  const stopped=js('walkDistance');
+  js('stepWorld(.025)');
+  assert.equal(js('walkDistance'),stopped);
+  keys.forEach(code=>press(code));
+  js('item.action=handleB1RightLocker;interact()');
+  assert.ok(js('puzzleDialog.open && held.size===0'));
+  press('KeyA');press('ArrowRight');
+  js('stepWorld(.025);closePuzzleModal();stepWorld(.025)');
+  assert.equal(js('walkDistance'),stopped);
+  assert.equal(js('player.a'),0);
+});
+
+test('library footfalls stay off during decoder fallback while the player still makes noise',()=>{
+  const {js,live}=page();live();
+  js(`
+    const sounds=[];
+    audio.playFootstep=kind=>sounds.push(kind);
+    audio.playPlayerStep=()=>sounds.push('player');
+    level.id='library';
+    held.add('KeyW');lastStep=-2;
+    stepWorld(.04);
+  `);
+  assert.deepEqual(Array.from(js('sounds')),['player']);
+  js("level.id='B1';lastStep=-2;stepWorld(.04)");
+  assert.deepEqual(Array.from(js('sounds')),['player','basement']);
 });

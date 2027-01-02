@@ -146,7 +146,7 @@ function canExplore() {
 }
 function scheduleRoom(room,delay=200) {
   if(roomTimer || !levels[room]) return;
-  releaseControls();
+  releaseControls(false,true);
   playArea.classList.add('moving');
   roomTimer=setTimeout(()=>changeRoom(room),delay);
 }
@@ -169,7 +169,7 @@ function placePlayer(from) {
   byId('prompt').hidden=true;
   byId('danger').style.opacity=0;
   byId('stamina').style.opacity=0;
-  releaseControls();
+  releaseControls(false,!!from);
 }
 
 function changeRoom(id) {
@@ -205,7 +205,8 @@ function movePlayer(forward,strafe,seconds,running) {
   const dx=(forward*cos-strafe*sin)*step/count;
   const dy=(forward*sin+strafe*cos)*step/count;
   const open=(x,y)=>level.grid[y-r|0]?.[x-r|0]==='.' && level.grid[y-r|0]?.[x+r|0]==='.' &&
-    level.grid[y+r|0]?.[x-r|0]==='.' && level.grid[y+r|0]?.[x+r|0]==='.';
+    level.grid[y+r|0]?.[x-r|0]==='.' && level.grid[y+r|0]?.[x+r|0]==='.' &&
+    (!level.grid.furniture||level.grid.furniture.open(x,y,r));
   const x=player.x,y=player.y;
   for(let i=0;i<count;i++) {
     if(open(player.x+dx,player.y))player.x+=dx;
@@ -214,7 +215,6 @@ function movePlayer(forward,strafe,seconds,running) {
   return Math.hypot(player.x-x,player.y-y);
 }
 
-const useRange=1.72;
 function interact(ratio=.5,row=null) {
   if(!canExplore())return;
   if(shelter) {
@@ -225,7 +225,9 @@ function interact(ratio=.5,row=null) {
   if(!picked) return;
   const {item,distance}=picked;
   if(distance>useRange) {showToast(item.label+'에 더 가까이 다가가세요.');return;}
-  releaseControls();
+  if(behindFixture(item,player.x,player.y)){showToast('문이 있는 쪽으로 돌아가세요.');return;}
+  // A pickup, switch or hint keeps the current stride. The action itself
+  // takes ownership of input only if it opens a dialog or enters cover.
   item.action();
   if(!roomTimer && !gameState.isGameClear) updateHud();
 }
@@ -238,7 +240,8 @@ function updateHud() {
     byId('objective').textContent=goal;
   }
   const hit=view.pick(), near=hit && hit.distance<=useRange;
-  const text=hit && hit.distance<4.6 ? hit.item.label + (!near?' · 접근':'') : '';
+  const rear=near && behindFixture(hit.item,player.x,player.y);
+  const text=hit && hit.distance<4.6 ? hit.item.label + (rear?' · 앞쪽으로':!near?' · 접근':'') : '';
   if(text!==previousHint) {
     previousHint=text;
     byId('prompt').hidden=!text;
@@ -378,7 +381,7 @@ function stepWorld(dt,elapsed=dt) {
     const hunting=enemy.mode==='chase'||enemy.mode==='extract';
     const kind=encounters[roomMonsters[level.id]].kind;
     const step=Math.floor(stepNumber(kind,enemy.strideTravel ?? enemy.travel));
-    const stepped=step!==lastStep;
+    const stepped=kind!=='library' && step!==lastStep;
     lastStep=step;
     const heard=audio.creature?.update(kind,enemy,player,dt,stepped,audio.muted);
     if(stepped && !heard) {

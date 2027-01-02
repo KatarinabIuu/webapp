@@ -1,5 +1,5 @@
-// World coordinates are in tiles, clockwise from east. Fixture normals point
-// into the walkable cell. Only that face may be seen or used.
+// World coordinates are in tiles, clockwise from east. Each normal points
+// out into the aisle. The wall cell anchors a separate piece of furniture.
 const levels = {
   B2: {
     name:'기계실', code:'B2', theme:'plant', w:16, h:14, start:[4.35,11.5,-1.38],
@@ -94,7 +94,6 @@ function buildLevel(id) {
     const [dx,dy]={E:[1,0],W:[-1,0],S:[0,1],N:[0,-1]}[face];
     const obj={x,y,face,kind,label,action,test,i,cx:x+.5+dx*.501,cy:y+.5+dy*.501,dx,dy,
       active:()=>typeof test==='function'?test(gameState.flags):test==='back'||Boolean(gameState.flags[test])};
-    faces.set((y*w+x)+face,obj);
     return obj;
   }
   const objects=base.items.map(place);
@@ -107,5 +106,7 @@ function buildLevel(id) {
     return spot;
   });
   for(const [x,y,face,code,name] of base.signs) faces.set((y*w+x)+face,{kind:'sign',code,name});
-  return {...base,id,grid,objects,shelters,faces,lamps};
+  const fixtures=[...objects,...shelters];
+  placeFurniture(grid,fixtures);
+  return {...base,id,grid,objects,shelters,fixtures,faces,lamps};
 }

@@ -185,7 +185,7 @@ class CreatureAudio {
     }
     const pursuit=actor.mode==='chase'||actor.mode==='extract';
     const inspecting=actor.mode==='inspect'||actor.peek;
-    if(stepped && !silent)this.play('step',pursuit?.78:.61,this.pitch()*(pursuit?1.06:1));
+    if(kind!=='library' && stepped && !silent)this.play('step',pursuit?.78:.61,this.pitch()*(pursuit?1.06:1));
     if(!pursuit)this.pending=0;
     this.next-=dt;
     // Sighting is an edge in the AI, not a line-of-sight poll. A corner,

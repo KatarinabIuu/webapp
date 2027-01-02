@@ -138,6 +138,7 @@ function createEncounterFrame(room,reduced,pulled) {
 function playEncounter(room,onEnd,pulled) {
   const layer=byId('jumpscare-layer'),button=byId('resist'),reduced=reducedMotion.matches;
   const profile=encounters[roomMonsters[room]];
+  const impact=(pan,level)=>{if(profile.kind!=='library')audio.playFootstep(profile.kind,pan,level);};
   const needed=[7,11,15,19][gameState.captures-1]??Infinity;
   const openAt=500, duration=Number.isFinite(needed)?3500:1840, deadline=openAt+duration;
   const camera=createEncounterFrame(room,reduced,pulled), struggle=createStruggle();
@@ -172,7 +173,7 @@ function playEncounter(room,onEnd,pulled) {
     const ms=performance.now()-start;
     if(!document.hidden && ms-last>=(reduced?40:1000/65)) {
       if(last<0&&ms>=0){
-        audio.playFootstep(profile.kind,0,1);
+        impact(0,1);
         audio.playEntityJumpscare(room);
         if(!reduced)navigator.vibrate?.([75,46,140]);
       }
@@ -183,10 +184,10 @@ function playEncounter(room,onEnd,pulled) {
       const bite=won?0:ramp(ending,0,510);
       const pulse=reduced?0:1-ramp(ms-tapAt,0,175);
       const darkness=(.15*ramp(ms,130,openAt)+.65*(1-remaining**1.4)+.20*bite)*(1-escape);
-      if(last<1600&&ms>=1600&&!won)audio.playFootstep(profile.kind,.12,.74);
-      if(last<2860&&ms>=2860&&!won&&ms<deadline)audio.playFootstep(profile.kind,-.17,.88);
+      if(last<1600&&ms>=1600&&!won)impact(.12,.74);
+      if(last<2860&&ms>=2860&&!won&&ms<deadline)impact(-.17,.88);
       if(last<Math.min(winAt,deadline)&&ending>=0) {
-        if(won)audio.playFootstep(profile.kind,0,.7);
+        if(won)impact(0,.7);
         else audio.playCollapse();
       }
       if(count && last<tapAt && tapAt>-1 && count%3===1)audio.playFootstep('shuffle',count%2?.2:-.2,.48);

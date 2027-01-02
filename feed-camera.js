@@ -19,6 +19,12 @@ const nextDeathAngle=(()=>{
   };
 })();
 
+// The creature can see over a table. A floor camera, a falling body and
+// the points of contact with the tile need the entire ground lane clear.
+function cameraLane(grid,x,y,u,v) {
+  return wallLine(grid,x,y,u,v) && !grid.furniture?.crosses(x,y,u,v,.025);
+}
+
 // Pick a sight line through real open cells, including after a locker pull.
 function cameraPosition(angle,distance) {
   const yaw=player.a+({front:0,side:Math.PI/2,cctv:-2.32,floor:-1.2})[angle];
@@ -28,7 +34,7 @@ function cameraPosition(angle,distance) {
     const a=yaw+Math.PI*i/12, dx=Math.cos(a),dy=Math.sin(a);
     for(let d=distance;d>.15;d-=.18) {
       const x=player.x-d*dx,y=player.y-d*dy;
-      if(!clearLine(grid,x,y,player.x,player.y))continue;
+      if(!cameraLane(grid,x,y,player.x,player.y))continue;
       const score=d/distance+.4*Math.cos(a-yaw);
       if(score>best){best=score;camera={x,y,a};}
       break;
@@ -62,19 +68,31 @@ function floorProjection(x,y,a,eye,pitch,unit) {
 // sight line that also contains the TWO landing zones of the long swing.
 // Keep the original camera when the floor is already clear.
 function swingCamera(angle,base,local) {
-  const {grid}=level;
-  const centre=local.ground(0,0);
   const hits=feedCues.basement.hits;
   const floor=creatureRig.stage(null,...feedLens[angle]).project([0,0,132]);
   const points=hits.map(at=>{
     const p=slamContact(swingPose(at,hits),angle,floor);
     return local.ground(p.impactX,p.floorY);
   });
-  function covers(x,y,c,s) {
-    return clearLine(grid,x,y,x+centre[0]*c,y+centre[0]*s) &&
-      points.every(([z,u])=>clearLine(grid,x,y,x+z*c-u*s,y+z*s+u*c));
+  return stageCamera(base,local,points);
+}
+
+// Keep enough clear floor for the full actor, including when the camera
+// has fallen behind a desk. A narrow lane still beats an obstructed shot.
+function stageCamera(base,local,points=[]) {
+  const {grid}=level,centre=local.ground(0,0)[0];
+  function obstruction(x,y,c,s) {
+    const px=x+centre*c,py=y+centre*s;
+    if(!cameraLane(grid,x,y,px,py))return Infinity;
+    let tight=grid.furniture && !grid.furniture.open(px,py,.48);
+    for(const [z,u] of points) {
+      const tx=x+z*c-u*s,ty=y+z*s+u*c;
+      if(!cameraLane(grid,x,y,tx,ty))return Infinity;
+      if(grid.furniture && !grid.furniture.open(tx,ty,.21))tight=true;
+    }
+    return tight?2.4:0;
   }
-  if(covers(base.x,base.y,Math.cos(base.a),Math.sin(base.a)))return base;
+  if(obstruction(base.x,base.y,Math.cos(base.a),Math.sin(base.a))===0)return base;
   let best=Infinity,camera=base;
   for(let i=0;i<24;i++){
     const a=base.a+i*Math.PI/12,c=Math.cos(a),s=Math.sin(a);
@@ -85,9 +103,10 @@ function swingCamera(angle,base,local) {
       const score=turn+.13*(j*j+k*k);
       if(score>=best)continue;
       const px=player.x+j*.36,py=player.y+k*.36;
-      const x=px-centre[0]*c,y=py-centre[0]*s;
+      const x=px-centre*c,y=py-centre*s;
       if(!clearLine(grid,px,py,player.x,player.y))continue;
-      if(covers(x,y,c,s)){best=score;camera={x,y,a};}
+      const cost=score+obstruction(x,y,c,s);
+      if(cost<best){best=cost;camera={x,y,a};}
     }
   }
   return camera;
@@ -104,12 +123,14 @@ function cameraPlate(angle,w,h,scale,footY) {
   const n=Math.min(extent,fallen?790:720), ratio=n/extent;
   const size=scale*ratio, f=ratio*Math.min(Math.max(w,h)*.76,Math.min(w,h)*1.29);
   const base=cameraPosition(angle,Math.min(3.25,.83*f/size));
+  const local=floorProjection(0,0,0,eye,pitch,f/size);
   const {x,y,a}=level.id==='B1'||level.id==='B2'
-    ?swingCamera(angle,base,floorProjection(0,0,0,eye,pitch,f/size)):base;
+    ?swingCamera(angle,base,local):stageCamera(base,local);
   const forward=Math.cos(a), lateral=Math.sin(a), cp=Math.cos(pitch), sp=Math.sin(pitch);
   const cx=n*.5, cy=cx+footY*ratio+f*sp/cp-eye*size/(.83*cp);
   const plate=makeSurface(n,n), image=plate.createImageData(n,n);
   const pixels=new Uint32Array(image.data.buffer);
+  const surfaceDepth=new Float32Array(n*n);
   const {grid,w:cols}=level, {tiles,walls,lamps,lightMap}=view;
   const stride=cols*lightingScale;
   for(let row=0;row<n;row++) {
@@ -146,9 +167,14 @@ function cameraPlate(angle,w,h,scale,footY) {
         const flux=lightMap[(ly*lightingScale|0)*stride+(lx*lightingScale|0)];
         light=(.27+.84*flux)*(side?.86:1)/(1+.024*d*d);
       }
+      surfaceDepth[row*n+col]=1/Math.min(plane,d);
       pixels[row*n+col]=tint(color,Math.min(256,light*256)|0);
     }
   }
+  // The cutscene has its own pitched lens and depth buffer. Keep the live
+  // aiming buffer untouched, sharing just the static model and material data.
+  const props=new PropView(level,lightMap,view.props);
+  props.draw(pixels,{w:n,h:n,x,y,a,eye,mid:cy,f,pitch,pulse:.89},surfaceDepth,true);
   plate.putImageData(image,0,0);
   const film=makeSurface(n,n);
   film.filter=high?'saturate(.18) brightness(.91) contrast(1.12)':

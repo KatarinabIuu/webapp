@@ -2,10 +2,17 @@ const held=new Set();
 let pausedBreath=false;
 let padId,look,analogX=0,analogY=0,toggleRun=false;
 const pad=byId('pad'),atlas=byId('atlas'), help=byId('help');
-function releaseControls(pausing=false){
+const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight']);
+function releaseControls(pausing=false,keepMovement=false){
   pausedBreath=pausing && held.has('Space');
-  held.clear();
-  lateral=0;
+  // Carry movement across a doorway. Dialogs, hiding, loss of focus and
+  // actual captures always clear the whole controller.
+  if(keepMovement){
+    for(const key of held)if(!movementKeys.has(key))held.delete(key);
+  }else{
+    held.clear();
+    lateral=0;
+  }
   breathPointer=null;
   look=null;padId=null;analogX=analogY=0;toggleRun=false;
   pad.firstElementChild.style.transform='';
@@ -126,9 +133,13 @@ document.addEventListener('keydown',e=>{
   if(help.open)return;
   if(e.code==='KeyP'&&!e.repeat && worldRuns()){e.preventDefault();pausePlay();return;}
   if(e.code==='KeyM'&&atlas.open&&!e.repeat) {atlas.close();return;}
+  if(roomTimer && !document.hidden && !usingObject() && movementKeys.has(e.code)){
+    held.add(e.code);
+    return;
+  }
   if(!canExplore())return;
   if(e.code==='Escape'){e.preventDefault();pausePlay();return;}
-  if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','KeyA','KeyW','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(e.code)){
+  if(movementKeys.has(e.code)||['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.code)){
     e.preventDefault();held.add(e.code);
   }
   if(e.code==='Space'&&shelter){
@@ -177,7 +188,7 @@ pad.onlostpointercapture=e=>{
 stage.onpointerdown=e=>{
   if(!canExplore()||look||e.button!==0)return;
   if(e.pointerType==='mouse' && (mousePlay||matchMedia('(pointer: fine)').matches)) {
-    if(document.pointerLockElement===stage||fallbackLook&&!freeLook)interact(.5,.5);
+    if(document.pointerLockElement===stage||fallbackLook&&!freeLook)interact();
     else {mousePlay=true;freeLook=false;resumeLook();}
     return;
   }
@@ -226,12 +237,13 @@ function openPlan(){
     num.textContent=label;
     li.append(num,ob.label);list.append(li);
     ctx.fillStyle=active?'#9ebd97':'#e6d6a6';
-    ctx.fillRect(ob.x*unit,ob.y*unit,unit,unit);
-    ctx.fillStyle='#161a11';ctx.fillText(label,(ob.x+.5)*unit,(ob.y+.54)*unit);
+    const {tx,ty}=ob.body;
+    ctx.fillRect((tx-.45)*unit,(ty-.45)*unit,.9*unit,.9*unit);
+    ctx.fillStyle='#161a11';ctx.fillText(label,tx*unit,(ty+.04)*unit);
   }
   for(const spot of level.shelters) {
     ctx.save();
-    ctx.translate(spot.cx*unit,spot.cy*unit);
+    ctx.translate(spot.body.tx*unit,spot.body.ty*unit);
     ctx.transform(1,0,-.27,1,0,0);
     ctx.fillStyle='#191a14';ctx.fillRect(-10,-9,20,18);
     ctx.fillStyle='#f5c153';

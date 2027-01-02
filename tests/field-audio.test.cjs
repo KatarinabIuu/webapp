@@ -17,7 +17,7 @@ function actor() {
   return a;
 }
 
-function listen() {
+function listen(kind='library') {
   const events=[];
   // Replace the audio hardware. The timing, scheduling, spatial maths,
   // AI and cancellation decisions are the same as the game.
@@ -30,7 +30,7 @@ function listen() {
     }
   });
   scene.reset();
-  const update=(a,dt=.025,step=false,muted=false)=>scene.update('library',a,player,dt,step,muted);
+  const update=(a,dt=.025,step=false,muted=false)=>scene.update(kind,a,player,dt,step,muted);
   return {scene,events,update,alerts:()=>events.filter(e=>e.slot==='alert').length};
 }
 
@@ -64,7 +64,7 @@ test('every creature has independent patrol, alert and footfall clips in the off
 });
 
 test('growls alternate quietly, then one alert begins on the first head turn',()=>{
-  const a=actor(),{events,update,alerts}=listen();
+  const a=actor(),{events,update,alerts}=listen('exit');
   for(let i=0;i<200;i++)update(a);
   assert.deepEqual(events.map(e=>e.slot),['rough','low']);
   a.update(.025,player,true);update(a,.025,true);
@@ -120,4 +120,14 @@ test('pause, mute, a missed decode and capture do not retrigger a sighting',()=>
   scene.buffer=true;update(a);assert.equal(alerts(),1);
   a.caught=true;update(a);assert.equal(scene.actor,null);
   assert.equal(scene.lastNotice,0);
+});
+
+test('library locomotion is silent while ambient calls and the spotting cry remain spatialized',()=>{
+  const a=actor(),{events,update}=listen('library');
+  for(let i=0;i<200;i++)update(a,.025,true);
+  a.update(.025,player,true);
+  for(let i=0;i<10;i++)update(a,.025,true);
+  assert.deepEqual(events.map(e=>e.slot),['rough','low','alert']);
+  assert.equal(a.mode,'chase');
+  assert.equal(a.call.slot,'alert');
 });

@@ -18,11 +18,13 @@ const firstLook=(()=>{
 
 function enterShelter(spot) {
   if(shelter || !canExplore())return;
+  spot=shelterEntrance(spot,player.x,player.y);
   if(!clearLine(level.grid,player.x,player.y,spot.cx,spot.cy)) {
     showToast('입구 바로 앞에서 숨을 수 있다.');
     return;
   }
   // Observe before repositioning the camera, never after the turn.
+  releaseControls();
   enemy.beginHide(player,spot);
   shelter={spot,entered:clock,yaw:Math.atan2(spot.dy,spot.dx)};
   player.x=spot.cx+spot.dx*.19;
@@ -96,7 +98,7 @@ function stepShelter(dt) {
   if(!wasGasping && h.gasp>0)audio.playBreath(true);
   if(!p && enemy.peek) {
     enemy.peek.guide=firstLook();
-    audio.playFootstep(shelter.spot.kind==='hideLocker'?'latch':'shuffle',-.25,enemy.peek.returning?.73:.45);
+    if(level.id!=='library')audio.playFootstep(shelter.spot.kind==='hideLocker'?'latch':'shuffle',-.25,enemy.peek.returning?.73:.45);
     shelter.pulse=0;
     shelter.released=false;
   } else if(p && !enemy.peek && enemy.mode==='extract') {
@@ -105,7 +107,7 @@ function stepShelter(dt) {
   }
   // These sounds belong to the approaching foot and the retreating
   // weight shift, not to the player's input. They play once per motion.
-  if(p && p===enemy.peek) {
+  if(level.id!=='library' && p && p===enemy.peek) {
     const pan=(p.returning?1:-1)*(level.id==='restaurant'?-1:1)*.32;
     if(beforePlant && (p.remaining<=breathCue || p.phase==='hold')) {
       audio.playFootstep('brace',pan,.85);

@@ -1,5 +1,5 @@
-// Front-facing decals. The full wall is 256 units high, floor at y = 256.
-// These are generated once per state and composited into the wall textures.
+// Painted texture atlas for each type of fixture and its puzzle states.
+// props.js samples regions for labels, doors, switches and other individual faces.
 function makeFixture(kind, label = '', active = false) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
