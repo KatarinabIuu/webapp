@@ -1,8 +1,9 @@
 /* Full-frame viewfinder. The recording and contact indicators stay outside the reticle. */
 #scene-interactive-area, #world { position:absolute; inset:0; width:100%; height:100%; aspect-ratio:auto; transform:none; touch-action:none; }
-#scene-interactive-area { transition: opacity .15s; cursor:grab }
-#scene-interactive-area:active {cursor:grabbing}
+#scene-interactive-area { transition: opacity .15s; cursor:crosshair }
 #scene-interactive-area::after { background:radial-gradient(ellipse at 50% 49%, transparent 39%, #08070330 73%, #030200b3 100%) }
+#relock-hint {display:none;pointer-events:none;position:absolute;top:calc(50% - 78px);left:50%;transform:translateX(-50%);color:#f1e7c5;background:#090802de;padding:9px 14px;white-space:nowrap;font-size:13px}
+#scene-interactive-area.relock #relock-hint {display:block}
 #play-area.moving #scene-interactive-area {opacity:.08}
 #play-area {background:#020201; --inset:calc(var(--edge) + 20px)}
 #hud {top:0;bottom:auto;padding:var(--inset) var(--inset) 8vh;align-items:flex-start;background:linear-gradient(#06050099,transparent)}

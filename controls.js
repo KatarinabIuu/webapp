@@ -18,21 +18,70 @@ function readControls(){
     run:toggleRun||key('ShiftLeft','ShiftRight')};
 }
 
+// Pointer lock supplies relative deltas without running into a screen
+// edge. A native dialog and a locked pointer must never compete for clicks.
+let mousePlay=false, lockPending=false, freeLook=false, fallbackLook=false;
+let releasing=false;
 function freeMouse() {
-  if(document.pointerLockElement===stage)document.exitPointerLock();
+  if(document.pointerLockElement===stage) {
+    releasing=true;
+    document.exitPointerLock();
+  }
+}
+function startLook(event) {
+  // A tap may be followed by a compatibility mouse event on a phone.
+  // Acquire the pointer only when the primary pointing device is precise.
+  mousePlay=event?.pointerType!=='touch' && matchMedia('(pointer: fine)').matches;
+  freeLook=fallbackLook=false;
+  stage.classList.remove('relock');
+  resumeLook();
+}
+function lockUnavailable(){
+  lockPending=false;
+  if(!mousePlay||!canExplore()||freeLook||document.pointerLockElement===stage)return;
+  fallbackLook=!stage.requestPointerLock || navigator.userActivation?.isActive===true;
+  stage.classList.toggle('relock',!fallbackLook);
+  if(fallbackLook)showToast('마우스를 움직이거나 방향키로 둘러보세요.');
+}
+function resumeLook(){
+  if(!mousePlay||freeLook||lockPending||!canExplore()||document.pointerLockElement===stage)return;
+  if(!stage.requestPointerLock){lockUnavailable();return;}
+  if(!document.hasFocus()){stage.classList.add('relock');return;}
+  lockPending=true;
+  try{stage.requestPointerLock()?.catch(lockUnavailable);}catch{lockUnavailable();}
 }
 function toggleLook(){
-  if(document.pointerLockElement===stage){freeMouse();return;}
-  const fallback=()=>showToast('이 환경에서는 화면을 드래그해 돌아보세요.');
-  if(!stage.requestPointerLock){fallback();return;}
-  try{stage.requestPointerLock()?.catch(fallback);}catch{fallback();}
+  if(document.pointerLockElement===stage||fallbackLook&&!freeLook) {
+    freeLook=true;
+    freeMouse();
+    showToast('화면을 클릭하거나 L을 눌러 마우스 시점으로 돌아갑니다.');
+  }else{
+    mousePlay=true;freeLook=false;
+    resumeLook();
+  }
 }
+document.addEventListener('pointerlockerror',lockUnavailable);
 document.addEventListener('pointerlockchange',()=>{
-  look=null;
-  if(document.pointerLockElement===stage)showToast('마우스 시점 켜짐 · Esc로 해제');
+  lockPending=false;look=null;
+  if(document.pointerLockElement===stage) {
+    releasing=false;
+    stage.classList.remove('relock');
+    if(!canExplore()||!document.hasFocus()||freeLook){freeMouse();return;}
+    fallbackLook=false;
+  }else if(releasing){
+    releasing=false;
+    if(canExplore())resumeLook();
+  }else if(canExplore()&&mousePlay&&!freeLook){
+    // Esc can release the mouse without a keydown reaching the page.
+    pausePlay();
+  }
 });
 document.addEventListener('mousemove',e=>{
-  if(canExplore() && document.pointerLockElement===stage)player.a+=e.movementX*.0029;
+  if(!canExplore()||!document.hasFocus())return;
+  if(document.pointerLockElement!==stage &&
+      !(mousePlay && fallbackLook && !freeLook && stage.contains(e.target)))return;
+  player.a+=e.movementX*.0029;
+  if(!shelter)player.pitch=Math.max(-.33,Math.min(.33,(player.pitch||0)-e.movementY*.0017));
 });
 
 function pausePlay(){
@@ -50,12 +99,17 @@ for(const dialog of [help,atlas,puzzleDialog]) {
       else if(enemy.peek)shelter.resume=.65;
     }
     stage.focus({preventScroll:true});
+    resumeLook();
   });
 }
 byId('pause-btn').onclick=pausePlay;
-window.addEventListener('blur',()=>{releaseControls();if(canExplore())pausePlay();});
+window.addEventListener('blur',()=>{
+  if(canExplore())pausePlay();
+  else {freeMouse();releaseControls();}
+});
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){audio.creature?.pause();releaseControls();}
+  lastFrame=performance.now();
+  if(document.hidden){freeMouse();audio.creature?.pause();releaseControls();}
   else if(shelter && enemy.peek)shelter.resume=.65;
 });
 document.addEventListener('keyup',e=>{
@@ -65,6 +119,7 @@ document.addEventListener('keyup',e=>{
 document.addEventListener('keydown',e=>{
   if(e.code==='Space' && pausedBreath && e.repeat){e.preventDefault();return;}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='KeyP'&&help.open&&!e.repeat){help.close();return;}
   if(e.code==='KeyM'&&atlas.open&&!e.repeat) {atlas.close();return;}
   if(!canExplore())return;
   if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();pausePlay();return;}
@@ -116,7 +171,11 @@ pad.onlostpointercapture=e=>{
 };
 stage.onpointerdown=e=>{
   if(!canExplore()||look||e.button!==0)return;
-  if(document.pointerLockElement===stage){interact();return;}
+  if(e.pointerType==='mouse' && (mousePlay||matchMedia('(pointer: fine)').matches)) {
+    if(document.pointerLockElement===stage||fallbackLook&&!freeLook)interact(.5,.5);
+    else {mousePlay=true;freeLook=false;resumeLook();}
+    return;
+  }
   stage.setPointerCapture(e.pointerId);
   look={id:e.pointerId,x:e.clientX,y:e.clientY,distance:0};
 };

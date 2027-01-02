@@ -20,81 +20,51 @@ const drawSwallow=(()=>{
     if(t>=at && t<at+410)s.layer(a.z+280,c=>performer.dust(c,a.x,a.y,t-at,strength*a.k));
   }
 
-  // The leading arm takes a wide arc, but only its last third snaps down.
-  // The boot pauses against the floor before the head and arms catch up.
-  function swing(t) {
-    const hits=feedCues.basement.hits;
-    let x=-206,y=45,roll=-PI/2,flight=0,drive=0,side=-1,impact=0;
-    if(t<hits[0]) {
-      const load=ramp(t,170,336);
-      const lift=snap(t-324,481);
-      const swing=wind(t-754,386);
-      const raised=lift-swing;
-      x+=52*load+91*lift-178*swing;
-      y+=354*raised;
-      roll-=1.36*raised;
-      flight=raised;drive=-swing;
-    }else{
-      for(const [i,hit] of hits.entries()){
-        if(t<hit)break;
-        side=i%2?1:-1;
-        const d=t-hit,span=hits[i+1]-hit;
-        const f=i===3?0:from(d,91,span);
-        // Slow winding, full speed at the last contact. Don't ease the
-        // downward stroke to a near stop just before impact.
-        const arc=f<.58?.476*ramp(f,0,.773):.402+.598*from(f,.58,1)**1.93;
-        const fraction=clamp01(arc);
-        const swoop=sin(PI*fraction);
-        impact=shock(d,135);
-        x=side*(242*cos(PI*fraction)+17*impact);
-        y=45+199*swoop+bounce(d,55);
-        roll=side*(PI*.5-PI*fraction)-.07*swoop;
-        drive=side*(1-ramp(f,.08,.76)*2);
-        flight=swoop;
-      }
-    }
-    return {x,y,roll,flight,drive,impact};
-  }
-
   function thump(s,t,angle) {
     const image=preloadedImages[portraits.basement.file],c=s.ctx;
-    const now=swing(t),prev=swing(Math.max(0,t-64));
-    const gain=ramp(t,103,286),release=ramp(t,3750,4170);
-    const rest=ramp(t,3960,4690);
-    const ground=1-ramp(now.y,45,126);
-    const lag=Math.max(-.76,Math.min(.76,(prev.roll-now.roll)*.83))*(1-ground);
-    const depth=angle==='cctv'?.87:angle==='floor'?.93:1;
-    const hand=s.project([0,0,147]);
-    const x=now.x*depth+.36*hand.x,y=-now.y*depth+hand.y;
-    const tip=lerp(x,32,release),top=lerp(y,-234,release);
-    const force=now.flight;
-    const target=now.x*.27*(1-rest);
-    const h=-53*force+87*now.impact+32*rest;
-    const swingYaw=.29*sin(t*.004)+.59*now.drive;
+    const hits=feedCues.basement.hits;
+    const now=swingPose(t,hits),lead=swingPose(t+131,hits);
+    const hook=ramp(t,45,290),release=ramp(t,4530,5090);
+    const rest=ramp(t,4530,5290);
+    const depth=angle==='cctv'?.84:angle==='floor'?.93:angle==='side'?.91:1;
+    const scale=depth*(.894+.044*now.carry);
+    const floor=s.project([0,0,132]);
+    const floorY=floor.y+(angle==='cctv'?now.x*.161:angle==='side'?now.x*.049:0);
+    const x=now.x*depth+.32*floor.x,y=-now.y*depth+floorY;
+    // The mantle winds up ahead of the boot. The rear arms press into
+    // the ground on impact while the head and shell overshoot and recoil.
+    const target=(lead.x*.36+now.side*now.impact*19)*(1-rest);
+    const h=-59*lead.carry+81*now.impact-51*now.rebound+26*rest;
+    const swingYaw=.27*sin(t*.004)+target*.0056;
     const base=s.project([0,0,-36]);
-    const spin=angle==='front'?0:angle==='side'?-.83:angle==='floor'?-.62:-.96;
+    const spin=angle==='front'?0:angle==='side'?-.92:angle==='floor'?-.53:-.84;
     c.save();
     c.translate(base.x,base.y);
     c.scale(427,427);
-    // The shell lunges ahead while the rear legs brace against the floor.
-    drawBasementCrawl(c,image,.06+t*.000162,.16+.17*force,
-      spin+.19*swingYaw,spin+.42*swingYaw,0,0,{x:target*2.42,y:h*2.5,
-        turn:now.drive*.19,open:.21*now.impact+.093*force});
+    const arm=drawBasementCrawl(c,image,.06+t*.000162,.16+.16*now.carry,
+      spin+.19*swingYaw,spin+.42*swingYaw,0,0,{x:target*2.46,y:h*2.51,
+        turn:.13*swingYaw+.19*now.jerk,open:.13*now.impact+.09*now.carry,lash:true},
+      1,0,s.expression);
     c.restore();
-    const fade=gain*(1-release);
-    if(fade>0) {
-      c.save();c.globalAlpha*=fade;
-      performer.tendril(c,image,base.x+target-23,-246+h,lerp(-62,tip,gain),lerp(-210,top,gain),
-        -.62+.53*now.drive,(x-prev.x*depth-.36*hand.x)*.52);
-      c.restore();
-    }
-    const scale=depth*(.903+.032*now.flight);
-    shadowAt(c,x*1.56,hand.y,194,22,.86-.68*force);
+
+    const ax=base.x+427*arm[0],ay=base.y+427*arm[1];
+    const reach=hook*(1-release);
+    const tip=lerp(ax-87+46*rest,x,reach),top=lerp(ay+111+42*rest,y,reach);
+    const shadow=x+sin(now.roll+now.lag)*scale*169;
+    shadowAt(c,shadow,floorY,188*depth,19,.87-.71*now.carry);
+    const path=tentaclePath(ax,ay,tip,top,t,now,reach);
+    performer.tendril(c,image,path,t);
     c.save();c.translate(x,y);
-    performer.suspended(c,Math.min(t,3750),now.roll,scale,lag,1-release,false,ground);
+    performer.suspended(c,Math.min(t,hits[3]+124),now.roll,scale,now.lag,
+      1-ramp(t,3070,4380),false,now.floor,now);
     c.restore();
-    if(fade>0)performer.loop(c,tip,top,now.roll,fade);
-    feedCues.basement.hits.forEach((at,i)=>performer.dust(c,(i%2?425:-425)*depth+.36*hand.x,hand.y,t-at,145));
+    performer.loop(c,tip,top,now.roll,ramp(t,221,317)*(1-ramp(t,4480,4650)),t,scale);
+    for(const [i,at] of hits.entries()){
+      const p=swingPose(at,hits);
+      const px=(p.x+242*p.side)*depth+.32*floor.x;
+      const py=floor.y+(angle==='cctv'?p.x*.161:angle==='side'?p.x*.049:0);
+      performer.dust(c,px,py,t-at,i===3?182:142);
+    }
   }
 
   // Four different sweeps. Each hand accelerates from the high guard,
@@ -307,6 +277,7 @@ const drawSwallow=(()=>{
     const yaw={cctv:-.97,side:-1.32,front:0,floor:-.73}[angle];
     const eye={cctv:1190,side:186,front:263,floor:28}[angle];
     const space=stage(ctx,yaw,eye,angle==='cctv'?2200:angle==='floor'?1820:2290);
+    space.expression=vocalPose(kind,t/1000,{slot:'final',age:t/1000});
     ctx.save();ctx.scale(1/500,1/500);
     actions[kind](space,t,angle);
     space.finish();

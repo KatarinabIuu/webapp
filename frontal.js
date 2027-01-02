@@ -22,9 +22,22 @@ const performer=(()=>{
     // Re-cover the concealed portion of the coat with its own shoulder cloth.
     torso.globalCompositeOperation='source-over';
     torso.drawImage(sheet,123,594,26,23,89,106,90,92);
-    torso.fillStyle='#11140766';
-    torso.fill(new Path2D('M86 123L139 117L102 144L147 129L107 169L139 154L102 177Z M168 116L161 191L171 204Z'));
+    // Keep the coat grain across the covered elbow and the belt.
+    torso.globalAlpha=.49;
+    for(let y=111;y<187;y+=3) {
+      const shift=Math.cos(y*.127)*3;
+      const sample=124+(y-111)*.65;
+      torso.drawImage(sheet,88-.51*(sample-124)+shift,500+sample,19,3,93,y,72,3);
+    }
+    torso.globalAlpha=1;
+    torso.strokeStyle='#15150f88';torso.lineWidth=2.8;
+    torso.stroke(new Path2D('M144 107Q157 142 148 192 M97 142Q107 165 134 155 M101 177Q128 178 142 168'));
+    const belt=makeSurface(77,59);
+    belt.beginPath();belt.ellipse(38,30,36,28,0,0,Math.PI*2);belt.clip();
+    belt.drawImage(sheet,115,694,51,39,0,0,77,59);
+    belt.fillStyle='#11110b7a';belt.fillRect(0,0,77,59);
     return {
+      belt:belt.canvas,
       head:part(86,45,78,65,'M86 44H161V98L123 104L86 91Z').canvas,
       coat:torso.canvas,
       arm:part(34,107,88,129,'M33 180L91 123L115 115L100 167L74 200L93 233H34Z').canvas,
@@ -41,10 +54,32 @@ const performer=(()=>{
   }
   // The held boot is locked to the creature's wrist. Transfer angular
   // momentum to the hips first, then the shoulders, head and free limbs.
-  function suspended(c,t,roll,scale,lag,kick,grip=false,ground=0) {
+  function suspended(c,t,roll,scale,lag,kick,grip=false,ground=0,lash=null) {
     c.save();c.rotate(roll);c.scale(scale,scale);
     const wave=Math.sin(t*.021),flail=Math.sin(t*.016+1.3);
+    const limp=lash?lash.knee*.6+lag*.67:0;
+    function looseArm(side) {
+      // Swing the upper sleeve about the shoulder and let the lower
+      // sleeve trail about the elbow. As the body lands, the far hand
+      // folds in, the near one keeps moving past the head and settles.
+      const dir=Math.sign(roll)||lash.side;
+      const drift=roll+lash.knee+lag;
+      const drag=-drift*.65+1.44*lag+.25*wave*kick+side*.98;
+      const rest=dir*(side<0?2.66:.44);
+      const down=ramp(ground,.03,.99);
+      const rebound=lash.rebound*.88;
+      const reach=drag+signedAngle(rest-drag)*down+dir*rebound;
+      const bend=(.43*flail*kick+side*.86+.66*limp)*(1-down)+
+        dir*((side<0?.54:-.47)*down-.86*rebound);
+      c.save();c.translate(side*15,11);
+      c.rotate(reach-.52);
+      c.drawImage(runner.arm,0,0,88,69,-69,-17,88,69);
+      c.translate(-24,39);c.rotate(bend);
+      c.drawImage(runner.arm,0,42,88,87,-45,-14,88,87);
+      c.restore();
+    }
     function arm(side) {
+      if(lash)return looseArm(side);
       c.save();c.translate(side*16,10);
       const spread=(.37+.31*kick)*side;
       // Loose arms drag in the direction of gravity, then overshoot.
@@ -54,20 +89,36 @@ const performer=(()=>{
       c.drawImage(runner.arm,-69,-17);
       c.restore();
     }
+    if(lash) {
+      // One ankle is fixed to the coil. Hinge the knee above it before
+      // rotating the free leg and the spine about the moving hips.
+      c.translate(0,-113);
+      c.save();c.rotate(-.17);c.drawImage(runner.shin,-69,-20);c.restore();
+      c.rotate(lash.knee);
+      c.drawImage(runner.thigh,-35,-80);
+      c.translate(0,113);
+    }
     c.save();
-    c.translate(-8,-185);c.rotate((1-ground)*((grip?.17:.38)+.37*flail*kick+.58*lag));
+    c.translate(-8,-185);
+    if(lash)c.rotate((1-ground)*(.29+flail*.42*kick+.66*lag)-Math.sign(roll)*(.16*ground+.24*lash.rebound));
+    else c.rotate((1-ground)*((grip?.17:.38)+.37*flail*kick+.58*lag));
     c.drawImage(runner.thigh,-31,-8);
-    c.translate(6,68);c.rotate(-.21-(1-ground)*(.23*wave*kick+.77*lag));
+    c.translate(6,68);
+    c.rotate(-.21-(1-ground)*(.23*wave*kick+.77*lag)+(lash?Math.sign(roll)*.22*ground-.33*limp:0));
     c.drawImage(runner.shin,-57,-20);c.restore();
-    c.drawImage(runner.thigh,-35,-194);
-    c.save();c.translate(4,-116);c.rotate(-.17);
-    c.drawImage(runner.shin,-57,-20);c.restore();
-    c.translate(0,-185);c.rotate(lag);
+    if(!lash) {
+      c.drawImage(runner.thigh,-35,-194);
+      c.save();c.translate(4,-116);c.rotate(-.17);
+      c.drawImage(runner.shin,-57,-20);c.restore();
+    }
+    c.translate(0,-185);
+    c.drawImage(runner.belt,-35,-22,68,46);
+    c.rotate(lag);
     c.translate(0,-93);
     arm(-1);
-    c.save();c.rotate(.13*wave*kick+lag*.68);
+    c.save();c.rotate(.13*wave*kick+lag*.68+limp*.52);
     c.drawImage(runner.head,-43,-56);c.restore();
-    c.drawImage(runner.coat,-44,-13);
+    c.drawImage(runner.coat,-44,-13,92,141);
     arm(1);
     c.restore();
   }
@@ -135,7 +186,7 @@ const performer=(()=>{
   // Follow the ribbing of the original foreleg. The near end is drawn
   // as a loop over the boot, with the rest of the strand behind it.
   let skin;
-  function tendril(c,image,ax,ay,x,y,side,bend) {
+  function tendril(c,image,path,t) {
     if(!skin) {
       const ink=makeSurface(64,160);
       ink.filter='saturate(.71) brightness(.83)';
@@ -145,42 +196,52 @@ const performer=(()=>{
       }
       skin=ink.canvas;
     }
-    // Bend the entire strip around one smooth arc. Its silhouette
-    // conceals any overlap between the small texture samples.
-    const path=[],rail=[];
-    for(let j=0;j<=40;j++) {
-      const f=j/40,s=1-f;
-      const xx=ax*s*s*s+3*s*s*f*(ax+169*side-bend*.53)+3*s*f*f*(x+83*side-bend)+f*f*f*x;
-      const yy=ay*s*s*s+3*s*s*f*(ay-104)+3*s*f*f*(y-100+Math.abs(bend)*.4)+f*f*f*y;
-      path.push([xx,yy,17+14*Math.sin(f*Math.PI)-10*f]);
+    const count=path.length-1;
+    // Smooth the joins and sample the undulating strip in its local
+    // tangent frame. A dark edge keeps the narrow tip legible on the floor.
+    c.save();c.lineCap=c.lineJoin='round';
+    for(let i=0;i<count;i++){
+      const [x,y,w]=path[i],p=path[i+1];
+      c.strokeStyle='#312914';c.lineWidth=2*w+2;
+      c.beginPath();c.moveTo(x,y);c.lineTo(p[0],p[1]);c.stroke();
     }
-    c.save();c.beginPath();
-    path.forEach(([px,py,w],i)=>{
-      const [u,v]=path[Math.max(i-1,0)],[p,q]=path[Math.min(i+1,40)];
-      const a=Math.atan2(q-v,p-u),hx=w*Math.sin(a),hy=-w*Math.cos(a);
-      c.lineTo(px+hx,py+hy);
-      rail.push([px-hx,py-hy]);
-    });
-    for(const [u,v] of rail.reverse())c.lineTo(u,v);
-    c.clip();
-    for(let j=1;j<=40;j++) {
-      const [px,py,w]=path[j-1],[xx,yy]=path[j],dx=xx-px,dy=yy-py;
+    for(let i=0;i<count;i++) {
+      const [px,py,w]=path[i],[xx,yy]=path[i+1],dx=xx-px,dy=yy-py;
+      const gap=Math.hypot(dx,dy);
       c.save();c.translate(px,py);c.rotate(Math.atan2(dy,dx)-Math.PI/2);
-      c.globalAlpha*=ramp(j,0,9);
-      c.drawImage(skin,0,(j-1)*4,64,4,-w-2,-5,w*2+4,Math.hypot(dx,dy)+11);
+      c.globalAlpha*=.62+.38*ramp(i,0,5);
+      c.drawImage(skin,0,i*157/count,64,4,-w,-4,w*2,gap+8);
+      const twist=Math.cos(.006*t-i*.17);
+      c.fillStyle='#20180166';c.fillRect(-w,-3,w*.30,6+gap);
+      c.fillStyle='#faebc336';c.fillRect(w*.66,-3,w*.16,6+gap);
+      if(i%2===1 && i>3){
+        c.translate(.55*w*twist,0);
+        c.scale(.86+.15*Math.abs(twist),.68);
+        for(const [r,tint] of [[.35,'#30220c'],[.29,'#b99f6b'],[.15,'#241d0d']]){
+          c.fillStyle=tint;c.beginPath();c.arc(0,0,w*r,0,Math.PI*2);c.fill();
+        }
+      }
       c.restore();
     }
     c.restore();
   }
 
-
-  // At the anchor the tendril goes behind the ankle and then over it.
-  function loop(c,x,y,roll,fade) {
-    c.save();c.translate(x,y);c.rotate(roll);c.globalAlpha*=fade;
-    for(const [w,tint] of [[13,'#38270d'],[10,'#a28646'],[3,'#d0b675']]) {
-      c.lineWidth=w;c.lineCap='round';c.strokeStyle=tint;
-      c.beginPath();c.moveTo(-17,-21);c.quadraticCurveTo(0,-10,26,-13);
-      c.moveTo(-15,-7);c.quadraticCurveTo(5,2,27,0);c.stroke();
+  // Two overlapping coils with a mobile tapered tip, in boot coordinates.
+  function loop(c,x,y,roll,fade,t,size) {
+    if(!fade)return;
+    c.save();c.translate(x,y);c.rotate(roll);c.scale(size,size);
+    c.globalAlpha*=fade;c.lineCap='round';
+    const wave=Math.sin(t*.014);
+    for(const [border,ink] of [[6,'#35270e'],[2,'#99824d'],[-5,'#d3b979']]){
+      c.lineWidth=12+border;
+      c.strokeStyle=ink;c.beginPath();
+      c.moveTo(-23,-22);c.bezierCurveTo(-5,-25,13,-7,24,-14);
+      c.moveTo(23,-7);c.bezierCurveTo(11,1,-16,-15,-24,0);
+      c.stroke();
+      c.lineWidth=7+border;
+      c.beginPath();c.moveTo(-24,0);
+      c.bezierCurveTo(-32,24,17,9,24,20);
+      c.quadraticCurveTo(34+wave*8,37,16+wave*9,39);c.stroke();
     }
     c.restore();
   }

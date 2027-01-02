@@ -43,7 +43,7 @@ window.drawBasementCrawl = (() => {
     mouth.drawImage(source,298,87,28,97,0,0,56,224);
     mouth.drawImage(source,340,87,28,97,56,0,56,224);
     mouth.globalCompositeOperation='multiply';
-    mouth.fillStyle='#862520';
+    mouth.fillStyle='#726133';
     mouth.fillRect(0,0,112,224);
     const dark=mouth.createRadialGradient(56,56,19,56,56,57);
     dark.addColorStop(0,'#090303');
@@ -238,24 +238,31 @@ window.drawBasementCrawl = (() => {
       root.x+=rock;
       const knee=project(side*(kx+lift*55+run*104),kz+stride*.3+thrust,ky+lift*(124+88*run)-bob*.54);
       const ankle=project(side*(spread+62-lift*(38-66*run)),fz+stride*.86,267+lift*(158+109*run));
-      list.push({root,knee,ankle,tip,depth:knee.depth+270*grab,size:size*(1+.00038*knee.depth+grab*.55),side,grab,lift});
+      list.push({pair:i,root,knee,ankle,tip,depth:knee.depth+270*grab,size:size*(1+.00038*knee.depth+grab*.55),side,grab,lift});
     }
     return list.sort((a,b)=>a.depth-b.depth);
   }
 
-  return function drawBasementCrawl(ctx,sprite,phase,lunge,direction=0,headTurn=direction,run=0,rush=0,action=null,weight=1,roar=0) {
+  return function drawBasementCrawl(ctx,sprite,phase,lunge,direction=0,headTurn=direction,run=0,rush=0,action=null,weight=1,roar=0,expression={}) {
     if(!sprite.naturalWidth) return;
     const parts=separate(sprite);
     const reach=clamp01(lunge),t=phase*tau;
     // Fold low on impact, spring forward off alternating diagonals, then
     // throw the shell out ahead of the abdomen. The eyes track the player.
+    const {breath=0,voice=0,push=0,attack=0,tremor=0}=expression;
     const drive=Math.sin(2*t-.27);
-    const thrust=run*(114-68*drive)*(1-reach)+48*roar;
-    const rock=Math.sin(t)*(31+run*29)*(1-reach)+(action?.x||0);
-    const bob=(Math.cos(2*t+.45)*26-9+run*(122+88*drive))*(1-reach)+(action?.y||0)-68*roar;
+    const thrust=run*(114-68*drive)*(1-reach)+48*roar+99*voice;
+    const rock=Math.sin(t)*(31+run*29)*(1-reach)+(action?.x||0)+18*tremor+6*breath;
+    const bob=(Math.cos(2*t+.45)*26-9+run*(122+88*drive))*(1-reach)+(action?.y||0)-68*roar-32*breath-83*push-46*attack;
     ctx.save();
     ctx.scale(1/1140,1/1140);
     const limbs=legs(phase,direction,action?0:reach,bob,rock,run,rush,thrust,action?.32:weight);
+    let anchor;
+    if(action?.lash) {
+      const index=limbs.findIndex(arm=>arm.side<0&&arm.pair===0);
+      const [{root}]=limbs.splice(index,1);
+      anchor=[root.x/1140,root.y/1140];
+    }
     for(const {tip,grab,lift,size} of limbs) {
       const contact=clamp01(1-grab*6)*clamp01(1-lift*1.85);
       if(contact>0) shadowAt(ctx,tip.x,tip.depth*.155,79*size,17*size,.88*contact);
@@ -264,7 +271,7 @@ window.drawBasementCrawl = (() => {
     for(const limb of limbs) if(limb.depth<0) draw(limb);
     ctx.save();
     ctx.translate(rock+thrust*Math.sin(direction),-702+bob);
-    ctx.scale(1.23+.08*Math.abs(Math.sin(direction)),1.21);
+    ctx.scale(1.23+.08*Math.abs(Math.sin(direction))+.067*breath+.13*push,1.21+.034*breath);
     ctx.drawImage(parts.abdomen,-652,-455,1264,1264);
     ctx.restore();
     for(const limb of limbs) if(limb.depth>=0) draw(limb);
@@ -276,27 +283,51 @@ window.drawBasementCrawl = (() => {
     ctx.restore();
 
     ctx.translate(rock+thrust*Math.sin(direction)*1.18,-750+bob+run*32-8*roar);
-    ctx.rotate((.068+.128*run)*Math.sin(t+.51)*(1-reach)+.11*Math.sin(headTurn-direction)+(action?.turn||0)+roar*.223);
-    const size=1.17+.15*reach+.16*run+.096*roar;
+    ctx.rotate((.068+.128*run)*Math.sin(t+.51)*(1-reach)+.11*Math.sin(headTurn-direction)+(action?.turn||0)+roar*.223+.076*tremor-.17*push);
+    const size=1.17+.15*reach+.16*run+.096*roar+.078*attack+.059*push;
     ctx.scale(size,size);
     ctx.translate(Math.sin(headTurn)*43,0);
-    const turned=typeof drawSquidAngle==='function' ? ramp(Math.abs(headTurn),.30,.72) : 0;
+    const turned=typeof drawSquidAngle==='function' ? ramp(Math.abs(headTurn),.52,.82) : 0;
     const angled=turned && directionPose('basement',0);
+    const gape=Math.min(.745,.017+.022*(1+breath)+.152*reach+
+      run*(.10-.064*drive)*(1-reach)+(action?.open||0)+.093*roar+.574*voice+.037*tremor);
     if(!angled || turned<1){
-      const gape=.012+.018*(1+Math.sin(2*t))+.156*reach+run*(.154-.076*drive)*(1-reach)+(action?.open||0)+.235*roar;
-      const width=28+126*gape;
+      const width=25+174*gape;
+      ctx.save();
+      const lid=-222+86*gape;
+      ctx.beginPath();
+      ctx.moveTo(-width,lid-5);
+      ctx.quadraticCurveTo(0,lid+80*gape,width,lid-5);
+      ctx.lineTo(10,2);ctx.lineTo(-18,2);ctx.closePath();
+      ctx.clip();
+      ctx.fillStyle='#0a0603';ctx.fillRect(-width,-220,width*2,228);
       ctx.drawImage(parts.throat,5-width,-220,width*2,224);
+      ctx.restore();
       for(const side of [-1,1]){
         ctx.save();ctx.rotate(side*gape);
         ctx.drawImage(side<0?parts.jawL:parts.jawR,-653,-390,1264,1264);
+        if(gape>.163) {
+          ctx.scale(side,1);
+          ctx.globalAlpha*=ramp(gape,.163,.48);
+          for(let i=0;i<6;i++) {
+            const y=-184+23*i,x=side*(7-i*1.15);
+            const length=15+7*Math.sin(1.5*i);
+            ctx.fillStyle=i%2?'#736440':'#897955';
+            ctx.beginPath();ctx.moveTo(x+3,y);
+            ctx.quadraticCurveTo(x-12,y+3,x-length,y+18);
+            ctx.quadraticCurveTo(x-6,y+10,x+4,y+11);
+            ctx.fill();
+          }
+        }
         ctx.restore();
       }
     }
     if(angled) {
       ctx.globalAlpha*=turned;
       ctx.translate(0,-117);
-      drawSquidAngle(ctx,headTurn);
+      drawSquidAngle(ctx,headTurn,gape,parts.throat);
     }
     ctx.restore();
+    return anchor;
   };
 })();

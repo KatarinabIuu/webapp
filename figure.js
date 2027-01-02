@@ -123,43 +123,54 @@ const creatureRig=(()=>{
   // The face follows a rounded head. Project the existing portrait onto
   // its front arc, revealing the original profile at the trailing edge.
   // Cache by yaw so a turn never needs to resample the previous frame.
-  function turnFace(r,angle) {
+  function turnFace(r,angle,gape) {
     const side=Math.sign(angle),bearing=Math.abs(angle);
     const crawler=r.kind==='restaurant',heavy=r.kind==='exit';
     const front=crawler?.85:heavy?.96:.9,profile=crawler?1.04:heavy?1.06:1.085;
     const j=Math.round(bearing*12);
-    if(!j)return [r.face,front,1];
     if(j>=31)return [r.back,1.19,1];
-    if(j>=15&&j<=22)return [r.profile,profile,-side];
+    const frame=Math.round((gape??.10)*20);
+    if(!j)return [gape==null?r.face:jawRig.face(r,false,frame),front,1];
+    if(j>=15&&j<=22)return [jawRig.face(r,true,frame),profile,-side];
     // Keep this cache on the single active rig, alongside its source crops.
-    const key=j*side;
+    const key=(32*j+frame)*side;
     const cache=r.turns??=new Map();
     if(cache.has(key))return cache.get(key);
+    if(cache.size>=36)cache.delete(cache.keys().next().value);
+    const ear=jawRig.face(r,true,frame);
     if(j>22){
       const back=ramp(j,22,31),z=1.19;
-      const c=makeSurface(240,240);
-      c.translate(120,120);
+      const c=makeSurface(316,316);
+      c.translate(158,158);
       c.save();
       c.scale(-side*profile,profile);
       c.globalAlpha=1-ramp(back,.41,1);
-      c.drawImage(r.profile.image,-r.profile.x,-r.profile.y);
+      c.drawImage(ear.image,-ear.x,-ear.y);
       c.restore();
       c.globalAlpha=ramp(back,0,.56);
       c.scale(z,z);
       c.drawImage(r.back.image,-r.back.x-side*9*(1-back),-r.back.y);
-      const part=[{image:c.canvas,x:120,y:120},1,1];
+      const part=[{image:c.canvas,x:158,y:158},1,1];
       cache.set(key,part);
       return part;
     }
     const a=j/12;
-    const radius=(heavy?105:crawler?96:54)*front;
+    const face=jawRig.face(r,false,frame);
+    const extra=frame/20;
+    const radius=(heavy?111+14*extra:crawler?103+41*extra:55+38*extra)*front;
     const depth=(heavy?68:crawler?57:42)*profile;
     const rx=Math.hypot(radius*cos(a),depth*sin(a));
-    const w=2*Math.ceil(Math.max(radius,depth)+6),h=Math.ceil(2*r.face.y*front);
-    const c=makeSurface(w,h),face=r.face,ear=r.profile;
+    const w=2*Math.ceil(Math.max(radius,depth)+20),h=Math.ceil(2*face.y*front);
+    const c=makeSurface(w,h);
     c.translate(w*.5,h*.5);
     c.save();
     c.globalAlpha=ramp(a,0,.56);
+    if(!heavy&&!crawler) {
+      // Use the skull, not the profile's second chin, behind the long jaw.
+      c.beginPath();
+      c.rect(-110,-100,220,108+123*ramp(a,.71,1.18));
+      c.clip();
+    }
     c.scale(-side*profile,profile);
     c.drawImage(ear.image,-ear.x,-ear.y);
     c.restore();
@@ -169,7 +180,7 @@ const creatureRig=(()=>{
       const theta=Math.asin(Math.max(-1,Math.min(1,px/rx)))-side*arc;
       return face.x+(radius/front)*sin(Math.max(-pi/2,Math.min(pi/2,theta)));
     };
-    const ry=(heavy?97:crawler?105:72)*(1-.15*ramp(a,.43,1.22));
+    const ry=(heavy?117+48*extra:crawler?130:87+44*extra)*(1-.15*ramp(a,.43,1.22));
     const margin=1+.25*(1-ramp(a,.03,.58));
     c.beginPath();c.ellipse(0,heavy?1:crawler?3:2,rx*margin,ry*margin,0,0,pi*2);c.clip();
     // Once the profile takes over, keep the silhouette opaque around
@@ -265,8 +276,9 @@ const creatureRig=(()=>{
     const {twist=0,hips=0,bank=0,tilt=0,gaze=0,effort=0}=state;
     const crawler=r.kind==='restaurant', heavy=r.kind==='exit';
     const view=s.angle, look=signedAngle(view+gaze), bearing=Math.abs(look);
-    const [face,scale,flip]=turnFace(r,look);
-    const girth=crawler?85:heavy?92:58;
+    const expression=state.expression||s.expression;
+    const [face,scale,flip]=turnFace(r,look,expression?.gape);
+    const girth=(crawler?85:heavy?92:58)*(1+(expression?.breath||0)*.044+(expression?.push||0)*.124);
     const bodyWidth=crawler?71:heavy?76:44;
     const [humerus,forearm,shoulder,elbow,wrist]=r.arm;
     const [femur,tibia,thigh,knee,shin]=r.leg;
@@ -282,7 +294,9 @@ const creatureRig=(()=>{
     // Broad collar and hips connect both limbs through the trunk.
     const collar=add(chest,yaw([0,heavy?5:0,-12],twist));
     const seat=add(pelvis,yaw([0,-4,-8],hips));
-    s.piece(face,crown,tilt,scale*(1+effort*.044),flip,
+    const jawDrop=expression?.push||0;
+    const muzzle=add(crown,yaw([0,jawDrop*(crawler?3:11),jawDrop*(heavy?22:11)],gaze));
+    s.piece(face,muzzle,tilt+(.022*(expression?.tremor||0)),scale*(1+effort*.044),flip,
       83-102*ramp(bearing,.59,2.53)+(state.faceBias||0));
     for(const side of [-1,1]) {
       const i=side<0?0:1;
@@ -334,7 +348,7 @@ const creatureRig=(()=>{
     }
   }
 
-  function stridePose(kind,step,run,rush,closing,grab,time,reaction,look,weight) {
+  function stridePose(kind,step,run,rush,closing,grab,time,reaction,look,weight,expression) {
     const heavy=kind==='exit',crawler=kind==='restaurant';
     const sway=sin(pi*step)*weight,wave=cos(pi*step)*weight;
     const beat=step%1,stance=(heavy?.59:.57)-run*(heavy?.18:.205);
@@ -344,7 +358,10 @@ const creatureRig=(()=>{
     // shoulders. The ribs expand, the arms flare, then the animal drives off.
     const ready=noticePulse(reaction);
     const length=strideLength[kind]*1000*(run?1.17+.31*rush:1)*weight;
-    const breath=sin(time*3.7);
+    const {breath,push,voice,attack,tremor}=expression;
+    // The crawler braces on its front claws. The thin figure snaps its
+    // neck sideways. The heavy animal draws its shoulders back first.
+    const recoil=heavy?attack*61-push*40:crawler?attack*22-push*26:attack*45-push*24;
     const rock=(heavy?18:12)*sway*(1-grab);
     const dip=(heavy?13:9)*load*(.53+run)+13*ready;
     const height=(crawler?139:heavy?212:263)-dip+air*(heavy?22:crawler?16:37);
@@ -353,15 +370,21 @@ const creatureRig=(()=>{
     const lean=run*(crawler?31:heavy?44:62)+closing*37+ready*(crawler?17:heavy?-21:-14);
     const pelvis=[rock,height,crawler?-132:-9];
     const lift=height+(crawler?65:heavy?124:101)-dip*.5-run*(crawler?18:29)-closing*(crawler?12:41)+3.4*breath+ready*(crawler?25:heavy?31:23);
-    const chest=[rock*.55+9*wave,lift,pelvis[2]+forward+lean];
+    const chest=[rock*.55+9*wave+(heavy?-6:crawler?6:-13)*push,
+      lift+(heavy?6:4)*breath+(crawler?24:heavy?27:18)*push+recoil*.29,
+      pelvis[2]+forward+lean+(crawler?29:heavy?12:0)*push-recoil];
     const neck=crawler?78:heavy?52:64;
     const faceHeight=crawler?7:heavy?33:35;
     const head=add(chest,yaw([sway*4,faceHeight+ready*(crawler?18:heavy?12:26)+breath*3+grab*28,
       neck+19*closing+48*grab+ready*(crawler?11:20)],look*.68));
-    const state={pelvis,chest,head,feet:[],hands:[],footTurn:[],claw:[],grip:[],
+    head[0]+=crawler?9*tremor:heavy?4*tremor:27*attack+7*tremor;
+    head[1]+=crawler?26*attack-13*voice:heavy?21*attack+8*push:17*voice+6*tremor;
+    head[2]+=crawler?26*voice+11*breath:heavy?25*voice:16*push+8*tremor;
+    const state={pelvis,chest,head,expression,feet:[],hands:[],footTurn:[],claw:[],grip:[],
       gaze:look,twist:-.24*wave*(1+drive),hips:.19*wave,
-      bank:roll,tilt:(heavy?.07:.11)*sway+(crawler?.19:heavy?-.095:-.27)*ready+(crawler?.065:.04)*breath,
+      bank:roll+(heavy?-.046:crawler?.037:-.12)*push,tilt:(heavy?.07:.11)*sway+(crawler?.19:heavy?-.095:-.27)*ready+(crawler?.065:.04)*breath,
       effort:drive+.75*ready,reach:grab,squat:closing*(heavy?.36:.14)};
+    state.tilt+=crawler?.102*tremor-.19*push:heavy?.11*push-.19*attack:.42*attack-.31*push;
     for(const side of [-1,1]) {
       const cycle=(step*.5+(side>0?.5:0))%1;
       const f=clamp01((cycle-stance)/(1-stance)),lift=sin(pi*f)*weight;
@@ -390,6 +413,11 @@ const creatureRig=(()=>{
       hand[0]+=side*ready*(crawler?16:heavy?24:39);
       hand[1]+=ready*(crawler?17:heavy?31:46);
       hand[2]+=ready*(crawler?19:heavy?39:22);
+      if(!crawler) {
+        hand[0]+=side*((heavy?26:43)*push+6*breath);
+        hand[1]+=(heavy?24:9)*attack+10*tremor;
+        hand[2]-=(heavy?35:13)*push;
+      }
       const seize=ramp(closing,side<0?.17:.37,1);
       const target=add(head,[side*(143-30*grab),-82+109*grab+side*9,155+32*grab]);
       // Lift the planted claws before stretching across the ground plane.
@@ -401,9 +429,9 @@ const creatureRig=(()=>{
     return state;
   }
 
-  function walk(c,kind,step,run,rush,closing,grab,time,reaction,body,gaze,distance,weight=1) {
+  function walk(c,kind,step,run,rush,closing,grab,time,reaction,body,gaze,distance,weight=1,expression=vocalPose(kind,time)) {
     const r=prepare(kind);if(!r)return false;
-    const pose=stridePose(kind,step,run,rush,closing,grab,time,reaction,signedAngle(gaze-body),weight);
+    const pose=stridePose(kind,step,run,rush,closing,grab,time,reaction,signedAngle(gaze-body),weight,expression);
     const space=stage(c,body,251,Math.max(1050,distance*500));
     c.save();c.scale(1/500,1/500);
     figure(space,r,pose);

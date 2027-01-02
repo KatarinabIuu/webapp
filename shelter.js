@@ -28,6 +28,7 @@ function enterShelter(spot) {
   player.x=spot.cx+spot.dx*.19;
   player.y=spot.cy+spot.dy*.19;
   player.a=shelter.yaw;
+  player.pitch=0;
   audio.playFootstep(spot.kind==='hideLocker'?'latch':'shuffle',0,.55);
   playArea.classList.add('concealed');
   byId('objective').textContent=spot.kind==='hideLocker'?'사물함 안':'책상 아래';

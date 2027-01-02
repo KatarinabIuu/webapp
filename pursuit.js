@@ -87,6 +87,7 @@ let walkerLayer;
 function drawWalker(ctx,profile,stalker,time,distance,light=.85,body=0,attack=0,headAngle=body) {
   const turn=Math.sin(body);
   const {kind}=profile, chasing=stalker.mode==='chase'||stalker.mode==='extract';
+  const expression=vocalPose(kind,time,stalker.call);
   const reaction=chasing&&!attack?stalker.reaction:0;
   const crawler=kind==='restaurant', basement=kind==='basement';
   const step=stepNumber(kind,stalker.strideTravel ?? stalker.travel)+attack*.64;
@@ -111,8 +112,8 @@ function drawWalker(ctx,profile,stalker,time,distance,light=.85,body=0,attack=0,
     ink.translate(0,.009*closing);
     ink.rotate(.037*turn);
     ink.scale(size,size);
-    drawBasementCrawl(ink,sprite,step/2,.26*closing+.48*grab,body,headAngle,run,rush,null,weight,noticePulse(reaction));
-  } else if(!creatureRig.walk(ink,kind,step,run,rush,closing,grab,time,reaction,body,headAngle,distance,weight)) {
+    drawBasementCrawl(ink,sprite,step/2,.26*closing+.48*grab,body,headAngle,run,rush,null,weight,noticePulse(reaction),expression);
+  } else if(!creatureRig.walk(ink,kind,step,run,rush,closing,grab,time,reaction,body,headAngle,distance,weight,expression)) {
     // A late atlas must not make the enemy invisible.
     if(sprite.naturalWidth)ink.drawImage(sprite,-.47,-.94,.94,.94);
   }

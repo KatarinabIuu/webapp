@@ -86,10 +86,11 @@ function createEncounterFrame(room,reduced,pulled) {
     const swing=reduced?0:lean*(1-escape)+shove*.4;
     const attack=reduced?1:ramp(ms,pulled?-422:0,hit);
     const drag=!reduced&&pulling?Math.sin(out*Math.PI):0;
+    const fall=reduced?0:ramp(bite,.03,.75)-.11*ramp(bite,.75,.95);
     const zoom=1+(.32*attack+jolt*.12+.21*drag)*(1-escape);
     ctx.save();
-    ctx.translate(w/2+span*(shake*.03-swing*.073),h/2+span*(lift*.048+jolt*.02+drag*.066));
-    ctx.rotate(-swing*.112+shake*.055-drag*.138);ctx.scale(zoom,zoom);
+    ctx.translate(w/2+span*(shake*.03-swing*.073),h/2+span*(lift*.048+jolt*.02+drag*.066-.19*fall));
+    ctx.rotate(-swing*.112+shake*.055-drag*.138+.29*fall);ctx.scale(zoom,zoom);
     ctx.drawImage(photo.canvas,-w/2,-h/2,w,h);
     ctx.restore();
     wash('#080500',(reduced?.65:.10+.49*attack)*(1-escape));
@@ -115,9 +116,10 @@ function createEncounterFrame(room,reduced,pulled) {
       showPortrait(ink=>{
         ink.save();
         ink.translate(w*.5+span*(swing*.10+shake*.021+free*.33),
-          h*.427+span*(-lift*.07+jolt*.023+tremor+free*.51));
-        ink.rotate(.135*swing+shake*.061+tremor+free*.47);
-        gripActor(ink,kind,id,size,t,reach,shove,swallow);
+          h*.427+span*(-lift*.07+jolt*.023+tremor+free*.51-.245*fall));
+        ink.rotate(.135*swing+shake*.061+tremor+free*.47+.29*fall);
+        const elapsed=audio.activeJumpscareAudio?.currentTime??ms/1000;
+        gripActor(ink,kind,id,size,t,reach,shove,swallow,reduced?0:elapsed);
         ink.restore();
         drawPlayerHands(ink,{ms:ms+(pulled?405:0),kind,reach,pulse,count,escape,bite,reduced});
       });
@@ -183,7 +185,10 @@ function playEncounter(room,onEnd,pulled) {
       const darkness=(.15*ramp(ms,130,openAt)+.65*(1-remaining**1.4)+.20*bite)*(1-escape);
       if(last<1600&&ms>=1600&&!won)audio.playFootstep(profile.kind,.12,.74);
       if(last<2860&&ms>=2860&&!won&&ms<deadline)audio.playFootstep(profile.kind,-.17,.88);
-      if(last<Math.min(winAt,deadline)&&ending>=0)audio.playFootstep(profile.kind,0,won?.7:1);
+      if(last<Math.min(winAt,deadline)&&ending>=0) {
+        if(won)audio.playFootstep(profile.kind,0,.7);
+        else audio.playCollapse();
+      }
       if(count && last<tapAt && tapAt>-1 && count%3===1)audio.playFootstep('shuffle',count%2?.2:-.2,.48);
       camera.frame({ms,pulse,count,escape,bite});
       struggle.draw({ms,darkness,count,needed,remaining,status,pulse,reduced});

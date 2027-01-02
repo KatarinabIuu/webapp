@@ -10,6 +10,7 @@ const initialState = {
   isModalOpen: false,
   flags: {
     b2PowerOn: false,
+    b1LogRead: false,
     b1RoomPuzzleSolved: false,
     b1RightLeverFound: false,
     b1BossDoorUnlocked: false,
@@ -78,10 +79,11 @@ const byId = id => document.getElementById(id);
 const playArea = byId('play-area');
 const stage = byId('scene-interactive-area');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const player={x:0,y:0,a:0};
+const player={x:0,y:0,a:0,pitch:0};
 const view=new CorridorView(byId('world'));
 let level,enemy,roomTimer,toastTimer,walkDistance=0,clock=0;
-let stamina=1, winded=false, sinceEntry=0, sprintTime=0, grace=0, exposure=0;
+const spawnAfter=15;
+let stamina=1, winded=false, sinceEntry=0, grace=0, exposure=0;
 let lastStep=0, nextStep=0, previousGoal='', previousHint='';
 const readyLevel=buildLevel('B2');
 function warmLevel(){
@@ -147,6 +149,7 @@ function placePlayer(from) {
     player.a=Math.atan2(door.dy,door.dx);
     if(!clear)player.a+=level.grid[player.y+1|0][player.x|0]==='.'?(door.dx>0?1:-1)*Math.PI/2:Math.PI;
   } else [player.x,player.y,player.a]=level.start;
+  player.pitch=0;
   walkDistance=nextStep=lastStep=exposure=0;
   stamina=1;winded=false;previousHint=null;
   byId('prompt').hidden=true;
@@ -165,7 +168,7 @@ function changeRoom(id) {
   level=id==='B2'?readyLevel:buildLevel(id);
   if(view.level!==level)view.load(level);
   enemy=new Stalker(level.grid,level.speed);
-  sinceEntry=sprintTime=grace=0;
+  sinceEntry=grace=0;
   placePlayer(from);
   audio.stopSad();
   byId('room-code').textContent=level.code;
@@ -174,7 +177,9 @@ function changeRoom(id) {
   view.draw(player,null,clock);
   updateHud();
   playArea.classList.remove('moving');
+  lastFrame=performance.now();
   stage.focus({preventScroll:true});
+  if(from)resumeLook();
 }
 
 // Slide along solid walls. Substeps keep the player out of corners even on
@@ -244,6 +249,7 @@ function caught() {
   playArea.inert=true;
   // Face the actual attacker, keeping this passage as the attack backdrop.
   player.a=Math.atan2(enemy.y-player.y,enemy.x-player.x);
+  player.pitch=0;
   view.draw(player,null,clock);
   playEncounter(level.id,escaped=> {
     if(!escaped) gameState.livesLost++;
@@ -261,7 +267,9 @@ function caught() {
     gameState.isJumpscarePlaying=false;
     playArea.inert=false;
     enemy.reset();
-    sinceEntry=sprintTime=exposure=0;
+    // After a capture the existing escape / recovery grace is guaranteed.
+    sinceEntry=spawnAfter;
+    exposure=0;
     grace=escaped?7:12;
     byId('danger').style.opacity=0;
     if(escaped) {
@@ -272,23 +280,40 @@ function caught() {
     view.draw(player,null,clock);
     updateHud();
     showToast(escaped?'놈이 물러났다. 지금 도망쳐야 한다.':'입구에서 정신을 차렸다. 소지품은 그대로다.');
+    resumeLook();
   },pulled);
 }
 
-function stepWorld(dt) {
+function trySpawn() {
+  if(enemy.active||grace>1e-8||sinceEntry+1e-8<spawnAfter)return;
+  if(enemy.spawn(player))lastStep=-2;
+  else grace=1;
+}
+
+// Only new progress in this visit wakes a patrol early. Dialogs freeze
+// the resulting actor until play resumes. An ambient cue is not progress.
+function markProgress(flag) {
+  if(gameState.flags[flag])return;
+  gameState.flags[flag]=true;
+  sinceEntry=Math.max(spawnAfter,sinceEntry);
+  trySpawn();
+}
+
+function stepWorld(dt,elapsed=dt) {
   const input=readControls();
   player.a+=input.turn*dt*2.27;
   const running=!shelter&&input.run&&!winded&&stamina>0;
   const moved=shelter?0:movePlayer(input.forward,input.strafe,dt,running);
   const fast=running && moved>.001;
+  let footfall=null;
   if(moved>0) {
     walkDistance+=moved;
     if(walkDistance>nextStep) {
+      footfall=fast?'run':'walk';
       audio.playPlayerStep(fast);
       nextStep=walkDistance+(fast?.79:.71);
     }
   }
-  if(fast) sprintTime+=dt;
   stamina=Math.min(1,Math.max(0,stamina+dt*(fast?-.23:.145)));
   if(!stamina) winded=true;
   if(stamina>.32) winded=false;
@@ -299,16 +324,14 @@ function stepWorld(dt) {
     flags.restaurantToiletSoundPlayed=true;
     audio.playGirlSad();
   }
-  sinceEntry+=dt;
+  // Keep the 15 s clock in real play time on slow displays. Physics
+  // still caps steps to avoid crossing walls after a dropped frame.
+  sinceEntry+=elapsed;
   grace=Math.max(0,grace-dt);
-  const triggered=level.wake(flags)||sinceEntry>level.wait||sprintTime>4.5;
-  if(!shelter && !enemy.active && !grace && triggered && sinceEntry>2) {
-    if(enemy.spawn(player)) lastStep=-2;
-    else grace=2;
-  }
+  trySpawn();
   let pressure=0;
   const before=enemy.strideTravel;
-  if(shelter?stepShelter(dt):enemy.active&&enemy.update(dt,player,fast)) {
+  if(shelter?stepShelter(dt):enemy.active&&enemy.update(dt,player,footfall)) {
     caught();
     return;
   }
@@ -349,7 +372,7 @@ function loop(now) {
   const dt=Math.min(.065,delta/1000);
   clock+=dt;
   const started=performance.now();
-  stepWorld(dt);
+  stepWorld(dt,delta/1000);
   const cost=performance.now()-started;
   slowFrames=cost>25?slowFrames+1:Math.max(0,slowFrames-1);
   if(slowFrames>10 && view.quality>.5) {
@@ -367,7 +390,7 @@ function showEndScreen(id) {
   byId(id).classList.remove('hidden');
   byId(id).querySelector('button').focus({preventScroll:true});
 }
-function resetGame() {
+function resetGame(event) {
   window.gameState = structuredClone(initialState);
   document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
   playArea.classList.remove('hidden');
@@ -378,6 +401,7 @@ function resetGame() {
   changeRoom('B2');
   audio.resetEffects();
   audio.startBGM();
+  startLook(event);
 }
 for (const id of ['start-btn', 'retry-btn', 'clear-retry-btn']) byId(id).onclick = resetGame;
 byId('menu-btn').onclick = () => {

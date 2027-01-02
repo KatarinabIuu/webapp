@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./puzzles.css">
   <script defer src="./effects/field.js"></script>
+  <script defer src="./effects/voice.js"></script>
   <script defer src="./field-audio.js"></script>
   <script defer src="./sound.js"></script>
   <link rel="stylesheet" href="./explore.css">
@@ -26,8 +27,10 @@
   <script defer src="./hands.js"></script>
   <script defer src="./identity.js"></script>
   <script defer src="./skin.js"></script>
+  <script defer src="./voice-motion.js"></script>
   <script defer src="./figure.js"></script>
   <script defer src="./capture.js"></script>
+  <script defer src="./tentacle.js"></script>
   <script defer src="./swallow.js"></script>
   <script defer src="./frontal.js"></script>
   <script defer src="./feed-camera.js"></script>
@@ -61,6 +64,7 @@
         <canvas id="world"></canvas>
         <div id="danger"></div>
         <div id="aim"></div>
+        <div id="relock-hint">화면을 클릭해 마우스 시점으로 돌아가기</div>
         <div id="prompt" hidden><kbd>E</kbd><span></span></div>
         <div id="toast-notify" role="status" aria-live="polite"></div>
       </main>
@@ -84,7 +88,7 @@
           <svg class="icon" aria-hidden="true"><use href="#bag"/></svg>
           <div id="inventory-slots" aria-label="소지품"></div>
         </div>
-        <div id="instructions">W A S D 이동　·　드래그 회전　·　L 마우스 시점　·　E 조사　·　Shift 달리기</div>
+        <div id="instructions">W A S D 이동　·　마우스 시점　·　클릭 / E 조사　·　Esc 일시정지　·　Shift 달리기</div>
         <button id="map-btn"><svg class="icon" viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg>지도<kbd>M</kbd></button>
         <button id="pause-btn" title="일시 정지" aria-label="일시 정지"><svg class="icon" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3"/></svg></button>
       </footer>
@@ -142,11 +146,11 @@
       <h2 id="help-title">플레이 방법</h2>
       <p>다섯 구역에서 단서를 찾고 마지막 비상문을 여세요.</p>
       <ul>
-        <li>WASD로 이동하고 화면을 드래그하거나 좌우 방향키로 돌아보세요. Shift를 누르면 달립니다. L 키로 마우스 시점을 켜고 Esc로 해제할 수 있습니다.</li>
-        <li>가까운 사물을 클릭하거나 정면에 두고 E 키로 조사하세요. M 키를 누르면 지도가 열립니다.</li>
+        <li>WASD로 이동하고 마우스로 둘러보세요. Shift로 달리고 Esc로 일시정지합니다. L로 마우스 고정을 풀거나 다시 켤 수 있습니다.</li>
+        <li>가까운 사물을 중앙 조준점에 맞춘 뒤 클릭하거나 E로 조사하세요. M으로 지도를 엽니다.</li>
         <li>터치 화면에서는 왼쪽 조이스틱으로 이동하고, 오른쪽을 쓸어 시선을 돌리세요.</li>
       </ul>
-      <p>전원을 켜거나 물건을 조사하면 무언가 깨어납니다. 괴물은 직선에서 달릴수록 빨라집니다. 모퉁이를 돈 뒤 조용히 걸어 시야에서 벗어나세요.</p>
+      <p>구역 진입 후 15초가 지나거나 첫 단서를 얻는 순간 무언가 깨어납니다. 뛰면 멀리서도 발소리를 듣습니다. 가까이 있다면 걷는 소리도 들리니 모퉁이를 돈 뒤 잠깐 멈춰 보세요.</p>
       <p>노란 테이프가 붙은 사물함과 책상에 가까이 가서 E 키나 조사 버튼으로 숨으세요. 다시 누르면 나옵니다. 숨는 모습을 들키면 끌려나옵니다.</p>
       <p>숨은 최대 2.8초만 참을 수 있습니다. 타이밍 안내는 처음 한 번만 나옵니다. 괴물이 발을 딛고 고개를 들이미는 순간부터 몸을 돌려 물러설 때까지 스페이스바나 숨 참기 버튼을 누르세요. 떠난 척하다 돌아올 수도 있습니다.</p>
       <p>잡히면 3.5초 안에 스페이스바나 화면의 저항 버튼을 연타하세요. 잡힐수록 저항하기 어려워지고 다섯 번째부터는 벗어날 수 없습니다. 실패하면 목숨을 하나 잃습니다. 목숨은 세 개입니다.</p>

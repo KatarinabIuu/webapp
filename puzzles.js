@@ -86,7 +86,7 @@ function enterPuzzleDigit(digit, answer, delay, onError) {
 
 function handleB2Breaker() {
   if (!window.gameState.flags.b2PowerOn) {
-    window.gameState.flags.b2PowerOn = true;
+    markProgress('b2PowerOn');
     audio.playPowerOnSound();
     showToast('배전반 메인 전력 복구 완료');
   } else {
@@ -111,12 +111,13 @@ function handleB1BossDoor() {
     showToast('제어반 전원과 비상 레버가 필요하다.');
     return;
   }
-  flags.b1BossDoorUnlocked = true;
+  markProgress('b1BossDoorUnlocked');
   audio.playDoorOpen();
   scheduleRoom('library', 250);
 }
 
 function openB1ClueModal() {
+  markProgress('b1LogRead');
   audio.playClick();
   openPuzzleDialog('기술자의 일지', 'ENGINEER LOG', `
     <div class="puzzle-note">
@@ -156,7 +157,7 @@ function renderB1PuzzleUI() {
 
 function pressB1Switch(num) {
   if (!enterPuzzleDigit(num, '3214', 350, () => audio.playClick())) return;
-  window.gameState.flags.b1RoomPuzzleSolved = true;
+  markProgress('b1RoomPuzzleSolved');
   audio.playPowerOnSound();
   closePuzzleModal();
   showToast('동력 제어반 전압 회로 연결 완료');
@@ -191,7 +192,7 @@ function renderB1LockerUI() {
 
 function pressLockerNum(n) {
   if (!enterPuzzleDigit(n, '459', 350)) return;
-  window.gameState.flags.b1RightLeverFound = true;
+  markProgress('b1RightLeverFound');
   addItem('비상 계단 레버', '레버');
   audio.playItemPickup();
   closePuzzleModal();
@@ -203,7 +204,7 @@ function clearLockerNum() {
 }
 
 function handleLibraryBossBook() {
-  window.gameState.flags.libraryBossClueFound = true;
+  markProgress('libraryBossClueFound');
   audio.playPageFlip();
   showToast('“서재 서쪽 벽, 검은 책 뒤를 봐.”');
 }
@@ -215,7 +216,7 @@ function handleLibrarySecretShelf() {
     audio.playClick();
     return;
   }
-  flags.libraryKeyFound = true;
+  markProgress('libraryKeyFound');
   addItem('식당 열쇠', '열쇠');
   audio.playItemPickup();
   showToast('식당 열쇠 획득');
@@ -227,13 +228,13 @@ function handleLibraryDoor() {
     showToast('서재 어딘가에 열쇠가 있다.');
     return;
   }
-  window.gameState.flags.libraryDoorOpen = true;
+  markProgress('libraryDoorOpen');
   audio.playDoorOpen();
   scheduleRoom('restaurant', 200);
 }
 
 function openVendingPuzzle() {
-  gameState.flags.vendingMachineSolved = true;
+  markProgress('vendingMachineSolved');
   audio.playClick();
   openPuzzleDialog('자판기 관리 일지', 'VENDING LOG', `
     <p>자판기 배출구에서 찢어진 쪽지가 떨어졌다.</p>
@@ -265,7 +266,7 @@ function renderKeypadUI() {
 
 function pressKeypadNum(n) {
   if (!enterPuzzleDigit(n, '5637', 300)) return;
-  window.gameState.flags.restaurantDoorOpen = true;
+  markProgress('restaurantDoorOpen');
   audio.playDoorOpen();
   closePuzzleModal();
   scheduleRoom('EXIT', 250);
@@ -277,7 +278,7 @@ function clearKeypadNum() {
 
 function handleToiletMirror() {
   if (!window.gameState.flags.toiletMirrorBroken) {
-    window.gameState.flags.toiletMirrorBroken = true;
+    markProgress('toiletMirrorBroken');
     audio.playGlassBreak();
     showToast('거울에 금이 가며 깨지는 소리가 울렸습니다.');
   } else {
@@ -287,7 +288,7 @@ function handleToiletMirror() {
 
 function handleToiletFloorTile() {
   if (!window.gameState.flags.toiletKeycardFound) {
-    window.gameState.flags.toiletKeycardFound = true;
+    markProgress('toiletKeycardFound');
     addItem('EXIT 마스터 키카드', '키카드');
     audio.playItemPickup();
     showToast('EXIT 마스터 키카드 획득');
@@ -298,7 +299,7 @@ function handleToiletFloorTile() {
 
 function handleExitFireCabinet() {
   if (!window.gameState.flags.exitBreakerPulled) {
-    window.gameState.flags.exitBreakerPulled = true;
+    markProgress('exitBreakerPulled');
     audio.playItemPickup();
     showToast('소화전 비상 전원 해제 완료');
   } else {

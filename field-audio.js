@@ -117,12 +117,13 @@ class CreatureAudio {
     if(this.voice===take)this.voice=null;
   }
 
-  pause() {
+  pause(keepMotion=false) {
+    if(this.actor && !keepMotion)this.actor.call=null;
     if(this.paused)return;
     this.paused=true;
     this.pending=0;
     for(const take of this.active)this.fade(take);
-    this.next=Math.min(this.next,.74);
+    if(!keepMotion)this.next=Math.min(this.next,.74);
     this.initial=true;
   }
 
@@ -135,6 +136,25 @@ class CreatureAudio {
 
   pitch() {
     return .956+.088*this.random();
+  }
+
+  // One clock drives both the sample and the jaw. A muted game can
+  // still show a warning without queuing an old cry on unmute.
+  call(slot,volume,rate,silent) {
+    const live=!silent && !!this.buffer;
+    const start=live?this.ctx?.currentTime:null;
+    this.actor.call={slot,rate,age:0,start};
+    if(live)return this.play(slot,volume,rate);
+    return fieldClips[this.kind][slot][1]/rate;
+  }
+
+  advanceCall(dt) {
+    const call=this.actor.call;
+    if(!call)return;
+    call.age=call.start!=null && this.ctx.state==='running'
+      ? (this.ctx.currentTime-call.start)*call.rate
+      : call.age+dt*call.rate;
+    if(call.age>=fieldClips[this.kind][call.slot][1])this.actor.call=null;
   }
 
   update(kind,actor,listener,dt,stepped,muted=false) {
@@ -151,39 +171,37 @@ class CreatureAudio {
     }
     const noticed=actor.notices>this.lastNotice;
     this.lastNotice=actor.notices||0;
-    if(muted) {
-      this.pause();
-      return true;
-    }
+    this.advanceCall(dt);
     this.paused=false;
     if(noticed)this.pending=.25;
-    if(!this.buffer) {
+    if(!this.buffer && !muted) {
       this.pending=Math.max(0,this.pending-dt);
       return false;
     }
-    const space=this.position(listener,actor);
-    if(!space.gain) {
-      this.pause();
-      return true;
+    const silent=muted||!this.position(listener,actor).gain;
+    if(silent) {
+      for(const take of this.active)this.fade(take);
+      this.initial=true;
     }
     const pursuit=actor.mode==='chase'||actor.mode==='extract';
     const inspecting=actor.mode==='inspect'||actor.peek;
-    if(stepped)this.play('step',pursuit?.78:.61,this.pitch()*(pursuit?1.06:1));
+    if(stepped && !silent)this.play('step',pursuit?.78:.61,this.pitch()*(pursuit?1.06:1));
     if(!pursuit)this.pending=0;
     this.next-=dt;
     // Sighting is an edge in the AI, not a line-of-sight poll. A corner,
     // a turn, a feint or an uninterrupted chase cannot restart the scream.
     if(this.pending>0 && pursuit) {
       this.pending=0;
-      this.next=this.play('alert',.82,this.pitch())+.23;
+      this.next=this.call('alert',.82,this.pitch(),silent)+.23;
     }else if(inspecting) {
       if(this.voice && this.voice.slot!=='alert')this.fade(this.voice);
+      if(actor.call?.slot!=='alert')actor.call=null;
       this.next=Math.max(this.next,.81);
     }else if(this.next<=0 && !actor.hiding?.fakeout && actor.mode!=='extract') {
       const slot=this.rough?'rough':'low';
       this.rough=!this.rough;
       const gain=pursuit?.39:actor.mode==='search'?.23:.255;
-      const span=this.play(slot,gain,this.pitch()*(pursuit?1.22:.99));
+      const span=this.call(slot,gain,this.pitch()*(pursuit?1.22:.99),silent);
       this.next=span+(pursuit?.32+.59*this.random():.94+1.52*this.random());
     }
     return true;

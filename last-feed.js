@@ -1,12 +1,13 @@
 // Timings (ms) shared by the two actor rigs, the camera and impact sounds.
 const feedCues={
   basement:{
-    duration:5100,cuts:[900,2370,3850],stills:[720,1660,2880,4080],
-    hits:[1140,2020,2870,3640],
-    sounds:[[180,'basement',.71],[580,'strain',.66],[975,'rake',.5],
-      [1140,'slam',.92,-.68],[1820,'rake',.43],[2020,'slam',.88,.68],
-      [2700,'rake',.48],[2870,'slam',.9,-.68],[3450,'rake',.52],
-      [3640,'slam',1,.68],[3960,'shuffle',.4,.56],[4570,'basement',.46]]
+    duration:5580,cuts:[1070,2560,4100],stills:[778,1830,3180,4610],
+    hits:[1240,2190,2990,4220],
+    // The four directional whip cracks and impacts are sample-aligned
+    // inside the recording. Layer only the quieter movements here.
+    sounds:[[180,'basement',.62],[580,'strain',.52],[1610,'basement',.48,-.3],
+      [2420,'shuffle',.32,.37],[3410,'strain',.61,-.23],
+      [4590,'shuffle',.51,.52],[5020,'basement',.43]]
   },
   library:{
     duration:4600,cuts:[1050,1810,3070],stills:[640,1550,2420,3640],
@@ -48,7 +49,7 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
     // The fallen lens is almost on its side. Frame the whole swing in
     // camera coordinates before applying roll, including in portrait mode.
     const span=fallen?h:w, rise=fallen?w:h;
-    const width=kind==='basement'?2.83:kind==='exit'?2.58:
+    const width=kind==='basement'?(front?3.02:2.83):kind==='exit'?2.58:
       kind==='restaurant'?(front?2.42:2.17):1.74;
     scale=Math.min(rise*cameraHeight,span/width);
     footX=scale*(kind==='basement'?0:kind==='exit'?(front?-.05:.085):
@@ -67,7 +68,8 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
     let hit=-1;
     if(!reduced)while(ms>=cue.hits[hit+1])hit++;
     const age=hit<0?Infinity:ms-cue.hits[hit];
-    const jolt=Math.exp(-age/113);
+    const force=kind==='basement'?(hit===3?1.86:1.34):1;
+    const jolt=force*Math.exp(-age/(kind==='basement'?139:113));
     const shake=jolt?Math.sin(age*.079+1.06)*jolt:0;
     const direction=(hit%2?1:-1)*(kind==='library'?-1:1);
     const recoil=jolt?direction*jolt*Math.cos(age*.034):0;
@@ -84,7 +86,8 @@ function createLastFeed(kind,reduced,angle=nextDeathAngle()) {
       front?1+.068*ramp(t,.12,.72)+jolt*.035:1.047-.045*ramp(t,.32,.91)+jolt*.008;
     const pan=side&&!reduced?scale*(.035*Math.sin(5.2*t-.8)+.014*recoil):
       front?scale*(kind==='library'?.044:.022)*recoil:0;
-    const kick=overhead?0:scale*(shake*(front?.023:.014)+bounce*.088);
+    const punch=kind==='basement'&&age<240?.017*jolt*Math.sin(age*.041):0;
+    const kick=overhead?0:scale*(shake*(front?.023:.014)+bounce*.088+punch);
     out.save();
     out.translate(w/2+pan,h/2+kick);
     out.rotate(roll);out.scale(zoom,zoom);

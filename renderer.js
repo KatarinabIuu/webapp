@@ -101,7 +101,8 @@ class CorridorView {
     const {level,ctx,tiles,lightMap,lamps,pixels,z,focal:f}=this;
     const {grid,w:cols}=level;
     const x=player.x,y=player.y,dx=Math.cos(player.a),dy=Math.sin(player.a);
-    const mid=h*.5+sway*h, aboveEye=f*(1-eye), belowEye=f*eye, s=lightingScale, stride=cols*s;
+    const mid=h*(.5+sway+(player.pitch||0)), aboveEye=f*(1-eye), belowEye=f*eye, s=lightingScale, stride=cols*s;
+    this.horizon=mid/h;
     const electric=level.id==='B2'&&!gameState.flags.b2PowerOn?.86:1;
     const pulse=electric*(reducedMotion.matches?1:.985+.012*Math.sin(clock*4)+.003*Math.sin(clock*19));
     const data=tiles.floor,ceil=tiles.ceiling,bulb=tiles.light;
@@ -212,13 +213,13 @@ class CorridorView {
     ctx.restore();
   }
 
-  pick(ratio=.5, row=null) {
+  pick(ratio=.5, row=.5) {
     const w=this.canvas.width,mid=Math.floor(w*ratio);
     // A small tolerance in screen space only applies to the nearest visible face.
     for(let r=0;r<w*.065;r++) for(const col of [mid+r,mid-r]) {
       const item=this.targets[col];
       if(!item || this.z[col]>this.z[mid]+.55) continue;
-      if(row!==null && Math.abs(row-.5)*this.canvas.height>this.focal*.55/this.z[col]+12) continue;
+      if(Math.abs((row??.5)-(this.horizon??.5))*this.canvas.height>this.focal*.55/this.z[col]+12) continue;
       return {item,distance:Math.hypot(player.x-item.cx,player.y-item.cy)};
     }
     return null;

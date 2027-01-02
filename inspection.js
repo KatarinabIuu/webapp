@@ -85,7 +85,13 @@ function renderLook(ctx,kind,desk,p,yaw,now,reduced) {
   ctx.scale(size,size);
   ctx.save();
   if(!reduced)ctx.rotate(roll+.2*grab);
-  ctx.drawImage(leaningHead(cell,kind,ax),-ax,-ay,512,512);
+  const head=leaningHead(cell,kind,ax);
+  ctx.drawImage(head,-ax,-ay,512,512);
+  if(!reduced&&p.phase==='caught') {
+    ctx.save();ctx.translate(-ax,-ay);
+    jawRig.close(ctx,head,kind,2,vocalPose(kind,now,enemy?.call).gape);
+    ctx.restore();
+  }
   // Catch the strip of light from the slat for just a moment during the scan.
   const glint=(reduced?.23:.16+.42*ramp(t,1.43,1.9)*(1-ramp(t,2.5,2.84)));
   for(const [ex,ey] of pose.eyes) {

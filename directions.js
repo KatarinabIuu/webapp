@@ -30,7 +30,7 @@ function directionPose(kind,index) {
   return cell;
 }
 
-function drawSquidAngle(ctx,angle) {
+function drawSquidAngle(ctx,angle,gape=0,throat=null) {
   const yaw=Math.abs(angle);
   const profile=ramp(yaw,.86,1.38),rear=ramp(yaw,1.86,2.36);
   const first=profile<1?0:1;
@@ -40,7 +40,21 @@ function drawSquidAngle(ctx,angle) {
   ctx.save();
   ctx.scale(angle>0?-1:1,1);
   const width=190-12*Math.abs(Math.sin(angle));
-  if(mix<1)ctx.drawImage(from.image,-width/2,-126,width,254);
+  const open=gape*(1-ramp(yaw,1.06,1.77));
+  if(mix<1 && open>.04 && throat) {
+    // The near valve obscures the second one as the face turns away.
+    const x=first?-width*.46:-width*.135;
+    const half=15+152*open;
+    ctx.drawImage(throat,x-half,-108,half*2,225);
+    for(const side of [-1,1]) {
+      ctx.save();
+      ctx.translate(x,117);ctx.rotate(side*open*(side<0?.91:.65));ctx.translate(-x,-117);
+      ctx.beginPath();
+      ctx.rect(side<0?x-200:x,-132,201,266);ctx.clip();
+      ctx.drawImage(from.image,-width/2,-126,width,254);
+      ctx.restore();
+    }
+  }else if(mix<1)ctx.drawImage(from.image,-width/2,-126,width,254);
   if(mix>0){
     ctx.globalAlpha*=mix;
     ctx.drawImage(to.image,-width/2,-126,width,254);

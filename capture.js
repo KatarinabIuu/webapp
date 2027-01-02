@@ -98,7 +98,7 @@ function gripCell(kind,id) {
 
 // Animate the grabbing limb around its wrist. Its lag and the opposite
 // reaction at the player's wrist keep a shove distinct from a camera shake.
-function gripActor(ctx,kind,id,size,t,force,shove,bite) {
+function gripActor(ctx,kind,id,size,t,force,shove,bite,elapsed=t/1000) {
   const cell=gripCell(kind,id);
   if(!cell) {
     ctx.scale(size*.4,size*.4);ctx.translate(0,.74);
@@ -108,7 +108,10 @@ function gripActor(ctx,kind,id,size,t,force,shove,bite) {
   ctx.save();
   ctx.scale(size/512,size/512);
   ctx.translate(-cell.ax,-cell.ay-bite*30);
+  const voice=vocalPose(kind,elapsed,{slot:'grip',age:elapsed});
+  ctx.translate(voice.tremor*3,-voice.attack*11-voice.push*4);
   ctx.drawImage(cell.body,0,0,512,512);
+  jawRig.close(ctx,cell.body,kind,id,Math.max(voice.gape,bite));
   for(const {rx,ry,side,image} of cell.hands) {
     const pull=force+.15*Math.sin(t*.012+side*1.12)-Math.max(0,shove*side)*.75;
     ctx.save();

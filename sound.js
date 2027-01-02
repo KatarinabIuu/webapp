@@ -1,6 +1,7 @@
 // Each ground contact layers a short surface sound over the monster's low thud.
 // Columns: existing effect, source offset (s), playback rate, output length (s), gain.
 const stepLayers = {
+  collapse:   [['fall',0,1,1.055,.67]],
   brace:      [['nttWalking',2.09,1.18,.29,.47],['walking',.127,.84,.21,.56],['grit',0,1.34,.135,.27]],
   unbrace:    [['walking',.67,.73,.27,.71],['pageFlip',.638,.68,.28,.46],['grit',.065,.84,.32,.22]],
   slam:       [['nttWalking',2.07,.81,.46,.68],['door',.065,.73,.32,.43]],
@@ -38,6 +39,7 @@ class SoundEngine {
     this.sadTimer = null;
 
     this.sfxPaths = {
+      fall: './effects/collapse.mp3',
       click: './mouseClick.wav',
       door: './SFX_Player_DoorOpening.wav',
       item: './SFX_Player_ItemPickup.wav',
@@ -273,7 +275,7 @@ class SoundEngine {
 
   setMuted(muted) {
     this.muted = muted;
-    if(muted)this.creature?.pause();
+    if(muted)this.creature?.pause(true);
     if (this.masterGain) this.masterGain.gain.setTargetAtTime(muted ? 0 : .9, this.ctx.currentTime, .012);
     for (const media of this.effects) media.muted = muted;
   }
@@ -475,6 +477,12 @@ class SoundEngine {
       this.effects.delete(this.activeJumpscareAudio);
       this.activeJumpscareAudio = null;
     }
+  }
+
+  playCollapse() {
+    // Let the cry fall away before the shoulder hits the floor.
+    this.stopJumpscare();
+    this.playFootstep('collapse',0,1);
   }
 
   playGameOver() {
