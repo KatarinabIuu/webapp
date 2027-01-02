@@ -134,3 +134,86 @@ footer button:hover {color:var(--amber)}
 @media(max-width:418px) {#breath {left:37%;width:60vw;font-size:13px}}
 @media(max-width:340px) {#breath svg {display:none}}
 @media(max-height:490px) {#breath {bottom:10%;height:49px}}
+
+/* Local microphone. Keep the meter clear of the breath gauge and touch pad.
+   The gate mark and the live fill share the same dB scale as the AI. */
+.mic-meter {
+  --level:0%; --gate:35%; --signal:#79e8a1;
+  display:flex; align-items:center; gap:9px; color:#f4efde;
+  font:700 12px var(--mono); font-variant-numeric:tabular-nums;
+}
+.mic-meter[data-band=yellow] {--signal:#ffda61}
+.mic-meter[data-band=red] {--signal:#ff6358}
+.mic-meter b {font:inherit; text-align:right; min-width:4ch}
+.mic-meter .mic-symbol {width:20px; height:20px}
+.mic-meter[data-live=true] .mic-muted {display:none}
+.mic-meter[data-live=true] :is(.mic-symbol,b) {color:var(--signal)}
+.mic-meter[data-live=false] {color:#c4c6ba}
+.mic-meter[data-mode=error] {color:#ffad8d}
+.mic-rail {position:relative; flex:1; height:10px; min-width:30px}
+.mic-rail i, .mic-rail::before {
+  content:""; position:absolute; inset:0; display:block;
+  background:#f1f9e632;
+  --ticks:repeating-linear-gradient(to right,#000 0 calc(6.25% - 1.5px),transparent calc(6.25% - 1.5px) 6.25%);
+  -webkit-mask:var(--ticks); mask:var(--ticks);
+}
+.mic-rail i {
+  background:linear-gradient(to right,#69e896 0 50%,#ffd457 50% 75%,#ff5d51 75%);
+  clip-path:inset(0 calc(100% - var(--level)) 0 0);
+}
+.mic-rail::after {
+  content:"";position:absolute;top:-3px;bottom:-3px;left:var(--gate);
+  width:2px;transform:translateX(-1px);background:#fffde9;box-shadow:0 0 3px #000;
+}
+.mic-meter[data-live=false] .mic-rail::after {opacity:.42}
+.mic-meter[data-sound=true] .mic-symbol {filter:drop-shadow(0 0 4px var(--signal))}
+#mic-hud {
+  position:absolute;z-index:3;right:var(--inset);bottom:calc(var(--inset) + 42px);
+  width:186px;height:38px;padding:0 9px;
+  background:linear-gradient(100deg,#060907e0,#131612c9);border:1px solid #dbdbc54a;
+  box-shadow:0 2px 9px #02030146,inset 0 1px #ffffff0c;border-radius:3px;
+}
+#mic-hud:hover {border-color:#fff7d89e}
+#mic-hud kbd {font:700 11px var(--mono);padding:2px 4px;border:1px solid #fff4;color:#f2e5c0}
+#settings {overflow-y:auto;overscroll-behavior:contain}
+#settings .setting {padding:12px 0}
+#settings h2 {margin-bottom:12px}
+.mic-settings {border-top:1px solid #ffffff24;padding-top:13px}
+.mic-head {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mic-head h3 {margin:0;font-size:15px}
+#mic-switch {
+  color:var(--amber);font-size:13px;font-weight:700;padding:5px 12px;
+  min-height:36px;border:1px solid #dfc99471;background:#ffdb980c;border-radius:2px;
+}
+#mic-switch[aria-pressed=true] {color:#aff0c1;border-color:#aaffc866}
+#mic-test {background:#090b09;margin:12px 0 7px;padding:11px 10px}
+#mic-test .mic-rail {height:12px}
+#mic-status {color:#e2decb;line-height:1.5;font-size:13px}
+.mic-settings .setting {border-top:0}
+.mic-settings .setting label {font-size:13px;color:#dddcd2}
+@media (pointer:coarse), (max-width:800px) {
+  #mic-hud {bottom:calc(var(--inset) + 37px);width:clamp(118px,33vw,148px);height:36px;gap:6px;padding:0 7px;font-size:11px}
+  #mic-hud .mic-symbol {width:17px;height:18px}
+  #mic-hud kbd {display:none}
+  #mic-hud .mic-rail {height:9px}
+  #stamina {width:min(24vw,154px)}
+}
+@media (pointer:coarse), (max-width:640px) {
+  #use {bottom:calc(var(--inset) + 81px)}
+  #run {bottom:calc(var(--inset) + 105px)}
+  #stamina {bottom:calc(var(--inset) + 42px)}
+}
+@media (max-width:640px){
+  #breath {bottom:calc(var(--inset) + 82px)}
+}
+@media (max-width:404px){
+  #stamina {left:43%;width:22vw}
+}
+@media (max-width:344px){
+  #stamina {left:40%;width:19vw}
+}
+@media (max-height:540px) {
+  #settings {padding-block:15px}
+  #settings .setting {padding:8px 0}
+  .settings-actions {position:sticky;bottom:-15px;background:#141413;padding:8px 0 12px}
+}

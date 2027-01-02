@@ -18,7 +18,6 @@ const firstLook=(()=>{
 
 function enterShelter(spot) {
   if(shelter || !canExplore())return;
-  spot=shelterEntrance(spot,player.x,player.y);
   if(!clearLine(level.grid,player.x,player.y,spot.cx,spot.cy)) {
     showToast('입구 바로 앞에서 숨을 수 있다.');
     return;

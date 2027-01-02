@@ -39,9 +39,11 @@ function rotateTowards(from,to,amount) {
 }
 
 const breathLimit=2.8;
+const playerPace={walk:1.85,run:3.1};
 
 class Stalker {
-  constructor(grid, speed = 1.6, random = () => Math.random()) {
+  constructor(grid, speed = 1.6, random = () => Math.random(), kind = 'basement') {
+    this.kind=kind;
     this.grid = grid;
     this.speed = speed;
     this.random = random;
@@ -67,6 +69,9 @@ class Stalker {
   reset() {
     this.active = this.visible = this.caught = false;
     this.mode = 'idle';
+    this.voiceTrail=this.watched=false;
+    this.giantSpeed=this.unseenBase=playerPace.walk;
+    this.unseen=0;
     // Count actual discoveries, including witnessed or failed hides.
     this.notices = 0;
     this.x = this.y = this.a = this.travel = this.strideTravel = this.strideWeight = 0;
@@ -220,6 +225,7 @@ class Stalker {
   // Seeing the player enter is a one-time observation. Hearing a sprint
   // or remembering a chase around a corner cannot identify a hiding spot.
   beginHide(player,spot) {
+    this.voiceTrail=false;
     const anchor=this.goal>=0 ? this.goal : this.cell(this.x,this.y);
     this.attend=0;
     this.hiding={
@@ -231,7 +237,8 @@ class Stalker {
     const pursuit=this.mode==='chase';
     const facing=dx*Math.cos(this.headFacing)+dy*Math.sin(this.headFacing);
     this.visible=clearLine(this.grid,this.x,this.y,spot.cx,spot.cy);
-    const seen=this.visible && d<(pursuit?10:8) && facing>.31*d &&
+    const inView=this.kind==='restaurant'?this.inSight(d,facing,pursuit):d<(pursuit?10:8)&&facing>.31*d;
+    const seen=this.visible && inView &&
       clearLine(this.grid,this.x,this.y,player.x,player.y);
     if (seen && this.target(spot.cx+spot.dx*.48,spot.cy+spot.dy*.48)) {
       this.mode='extract';
@@ -496,50 +503,77 @@ class Stalker {
     const turn=Math.abs(signedAngle(heading-this.a));
     this.a=heading;
     const pursuit = this.mode==='chase' || this.mode==='extract';
-    // Build speed only along an uninterrupted run. Allow small steering
-    // corrections, but brake hard around corners or when sight is broken.
-    if (!pursuit) this.rush=0;
-    else if (!tracking) this.rush=Math.max(0,this.rush-dt*2.8);
+    const giant=this.kind==='exit';
+    if(giant)this.rush=this.unseen/2;
+    else if(!pursuit)this.rush=0;
+    else if(!tracking)this.rush=Math.max(0,this.rush-dt*2.8);
     else this.rush=Math.max(0,this.rush-.8*Math.max(0,turn-.45*dt));
     if (Math.abs(signedAngle(this.a-this.facing))>1.08) return;
-    if (pursuit && tracking) this.rush=Math.min(1,this.rush+dt/1.9);
+    if(!giant && pursuit && tracking)this.rush=Math.min(1,this.rush+dt/1.9);
     const hurry=this.mode==='inspect' && this.hiding?.returning;
-    const pace = pursuit ? 1.25+.9*this.rush : this.mode==='patrol' ? .58 : hurry ? 1.3 : .79;
-    const step = Math.min(d,dt*this.speed*pace);
+    // A distant call sends the diner hunter scurrying to its source.
+    // Reserve the full sprint and the alarm cry for a visual discovery.
+    const pace = pursuit ? 1.25+.9*this.rush : this.voiceTrail ? 1.25 :
+      this.mode==='patrol' ? .58 : hurry ? 1.3 : .79;
+    const step = Math.min(d,dt*(giant?this.giantSpeed:this.speed*pace));
     this.x += dx*step/d;
     this.y += dy*step/d;
     this.travel += step;
-    this.strideTravel += step/(pursuit ? 1.17+.31*this.rush : 1);
+    const stride=giant?1+.95*this.rush:pursuit?1.17+.31*this.rush:this.voiceTrail?1.12:1;
+    this.strideTravel+=step/stride;
   }
 
-  // One foot plant makes one sound. Around a corner the path length,
-  // not the distance through a partition, determines whether it carries.
-  hearStep(player,running) {
-    if(!this.active || this.hiding || this.caught)return 0;
-    const d=Math.hypot(this.x-player.x,this.y-player.y);
-    const range=running?8.2:3.85;
+  // Short sounds cross nearby partitions even when the walking route
+  // around the wall is long. Every additional solid bay muffles them.
+  propagation(point,range) {
+    const dx=point.x-this.x,dy=point.y-this.y,d=Math.hypot(dx,dy);
     if(d>=range)return 0;
-    const open=clearLine(this.grid,this.x,this.y,player.x,player.y);
-    let cost=d;
-    if(!open) {
-      const x=player.x|0,y=player.y|0;
-      if(this.grid[y]?.[x]!=='.')return 0;
-      this.flood(this.cell(this.x,this.y));
-      const steps=this.distance[this.cell(x,y)];
-      if(steps<0)return 0;
-      cost=Math.max(d,steps-.6)*1.17+.74;
+    if(!clearLine(this.grid,this.x,this.y,point.x,point.y)){
+      const n=Math.ceil(d*5);
+      let solid=0;
+      for(let i=1;i<n;i++){
+        const x=this.x+dx*i/n,y=this.y+dy*i/n;
+        if(this.grid[y|0]?.[x|0]!=='.')solid++;
+      }
+      range*=.66/(1+.49*Math.max(0,solid*d/n-1));
     }
-    const strength=1-cost/range;
-    if(strength<=0)return 0;
-    if(this.mode==='chase'&&open)return strength;
-    if(!this.target(player.x,player.y))return 0;
+    return Math.max(0,1-d/range);
+  }
+
+  hearStep(player,running) {
+    if(!this.active||this.caught||this.hiding||this.voiceTrail)return 0;
+    return this.followNoise(player,this.propagation(player,running?6.4:3.85));
+  }
+
+  // Only the diner hunter can localise an audible microphone pulse at
+  // any distance. Save a position, never a live reference to the player.
+  hearVoice(player,volume) {
+    if(!this.active||this.caught||!Number.isFinite(volume)||volume<=0)return 0;
+    const keen=this.kind==='restaurant';
+    const strength=keen?1:this.propagation(player,1.7+5.1*Math.min(volume,1));
+    if(!strength)return 0;
+    if(this.hiding) {
+      // A noise leads to an inspection. It cannot skip the breath test or
+      // restart an inspection already in progress.
+      if(this.peek||this.mode==='inspect'||this.mode==='extract')return strength;
+      if(!this.startInspection())return 0;
+      this.hiding.fakeout=false;
+      this.hiding.inspect=false;
+      this.attend=0;
+      return strength;
+    }
+    return this.followNoise(player,strength,keen);
+  }
+
+  followNoise(point,strength,priority=false) {
+    if(!(strength>0)||!this.target(point.x,point.y))return 0;
     this.investigate=-1;
-    if(this.mode==='chase'){
+    this.voiceTrail=priority;
+    if(this.mode==='chase') {
       this.memory=Math.max(this.memory,.43+strength*.84);
     }else{
-      // Repeated footfalls update the trail without pinning the listener
-      // to the floor for a fresh reaction on every step.
-      if(this.mode!=='search')this.attend=.16+strength*.23;
+      // Repeated sounds update the destination without freezing the listener.
+      if(this.mode!=='search')this.attend=priority?.09:.16+strength*.23;
       this.mode='search';
       this.scan=1.12+1.73*strength;
       this.soundAngle=Math.atan2(this.gy-this.y,this.gx-this.x);
@@ -548,12 +582,35 @@ class Stalker {
     return strength;
   }
 
+  inSight(d,facing,tracking,loudStep=false) {
+    // The six-legged hunter sees a short, narrow cone. Hearing a sound
+    // behind it turns the head first, without granting a visual lock.
+    if(this.kind==='restaurant')return d<(tracking?5.6:4.6) && facing>.9*d;
+    return (d<8&&facing>.31*d)||(tracking&&d<10)||d<2.1||(loudStep&&d<5);
+  }
+
+  // Observation uses the player's lens and the solid scene, independent
+  // of which way the giant is facing. The speed rule gives no information
+  // about a player who silently slipped around a corner.
+  watch(player,dt,camera={}) {
+    const dx=this.x-player.x,dy=this.y-player.y,a=player.a||0;
+    const forward=dx*Math.cos(a)+dy*Math.sin(a),side=dy*Math.cos(a)-dx*Math.sin(a);
+    const inFrame=forward>.12 && Math.abs(side)<=forward*(camera.halfWidth??.83)+.13;
+    this.watched=!!(!camera.covered && inFrame && clearLine(this.grid,player.x,player.y,this.x,this.y));
+    const pace=camera.running?playerPace.run:playerPace.walk;
+    // Releasing Shift or running out of stamina cannot brake a giant
+    // behind you. Only a clear look resets its two-second acceleration.
+    this.unseenBase=this.watched||!this.unseen?pace:Math.max(this.unseenBase,pace);
+    this.unseen=this.watched?0:Math.min(2,this.unseen+Math.max(0,dt));
+    this.giantSpeed=this.unseenBase+(playerPace.run*2.5-this.unseenBase)*this.unseen/2;
+  }
+
   sense(dt,player,loudStep) {
     const dx = player.x-this.x, dy = player.y-this.y, d = Math.hypot(dx,dy);
     const facing = dx*Math.cos(this.headFacing)+dy*Math.sin(this.headFacing);
     this.visible = clearLine(this.grid,this.x,this.y,player.x,player.y);
-    const seen = this.visible && (d < 2.1 || (loudStep && d < 5) || (d < 8 && facing > .31*d) ||
-      (this.mode === 'chase' && d < 10));
+    const seen=this.visible && this.inSight(d,facing,this.mode==='chase',loudStep);
+    if(seen||Math.hypot(this.gx-this.x,this.gy-this.y)<.16)this.voiceTrail=false;
     this.inspectCooldown=Math.max(0,this.inspectCooldown-dt);
     if (seen) {
       // Stop mid-step. The head whips around first and the shoulders follow.
@@ -607,13 +664,14 @@ class Stalker {
     this.headFacing = rotateTowards(this.headFacing, seen ? look : this.a, dt*13);
   }
 
-  update(dt,player,footfall = null) {
+  update(dt,player,footfall = null,camera={}) {
     if (this.hiding) return this.updateHidden(dt);
     if (!this.active || this.caught || !Number.isFinite(dt)) return false;
     const running=footfall==='run'||footfall===true;
     const heard=footfall && this.hearStep(player,running);
     const steps = Math.max(1,Math.ceil(dt/.05));
     for (let i=0; i<steps; i++) {
+      if(this.kind==='exit')this.watch(player,(camera.elapsed??dt)/steps,camera);
       this.sense(Math.max(0,dt)/steps,player,i===0&&heard&&running);
       this.visible = clearLine(this.grid,this.x,this.y,player.x,player.y);
       if (this.reaction <= 0 && this.visible && Math.hypot(player.x-this.x,player.y-this.y) < .74 &&

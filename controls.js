@@ -150,6 +150,7 @@ document.addEventListener('keydown',e=>{
   if(e.repeat)return;
   if(e.code==='KeyM')openPlan();
   if(e.code==='KeyL')toggleLook();
+  if(e.code==='KeyV'){e.preventDefault();roomMic.toggle();}
   if(e.code==='KeyE'||e.code==='Space'&&document.activeElement.tagName!=='BUTTON') {
     e.preventDefault();interact();
   }
@@ -261,7 +262,7 @@ byId('map-close').onclick=()=>atlas.close();
 
 // A second finger doesn't produce a click in most browsers. Accept a touch
 // release on movement/HUD controls even while the other thumb holds the stick.
-for(const id of ['map-btn','pause-btn','run','use','map-close','sound-btn','fullscreen-btn']){
+for(const id of ['map-btn','pause-btn','run','use','map-close','sound-btn','fullscreen-btn','mic-hud']){
   const button=byId(id);
   button.addEventListener('touchend',event=>{
     if(!event.cancelable)return;

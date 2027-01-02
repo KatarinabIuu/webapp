@@ -147,6 +147,14 @@ function buildProp(item,active,skins) {
   if(['door','keypad','exit','mirror','breaker','panel','fire'].includes(kind)) {
     const base=kind==='mirror'?28:kind==='fire'?49:kind==='breaker'||kind==='panel'?44:25;
     front(l-28,base,b.width+56,Math.min(256-base,kind==='mirror'?180:190),.3,shade);
+  } else if(b.tall) {
+    // Contact shading belongs to the wall, never to the clickable mesh.
+    // Let the edge darken behind the cabinet as the player walks past.
+    const y=kind==='locker'||kind==='vendor'?37:11;
+    front(l-26,y,b.width+52,256-y,.32,shade);
+  } else if(!b.flat) {
+    const y=kind==='toilet'?146:162;
+    front(l-22,y,b.width+44,256-y,.32,shade);
   }
   if(!['panel','breaker','fire'].includes(kind))shadow(l,b.width,0,b.depth);
   if(kind==='hideLocker') {
@@ -174,11 +182,6 @@ function buildProp(item,active,skins) {
       const a=side?61:43,c=104-a;
       for(const y of [136,145])face([[x,y,a],[x,y-3,c],[x,y+2,c],[x,y+5,a]],'f2b451',.93);
     }
-    // The back has rolled edges, a recessed panel and an inventory stamp.
-    for(const x of [81,171])box(x,42,3,197,.1,1.1,steel);
-    box(89,57,29,13,.25,1.25,metal);
-    for(let i=0;i<10;i++)box(92+i*2.3,59,1+i%3*.3,7,.1,.4,dark);
-    for(const y of [51,221])box(89,y,74,2,.1,1.1,steel);
     const door=(u,v,t=0)=>[81+u-.29*t,v,62+u*.295+t];
     const p=door(0,42),q=door(84,42),r=door(84,239),s=door(0,239);
     face([p,q,r,s],art(79,43,69,196));
@@ -192,8 +195,7 @@ function buildProp(item,active,skins) {
     box(133,133,6,30,77,86,edge,chrome);
     for(const y of [134,158])box(133,y,9,4,75,84,edge);
   } else if(kind==='hideDesk') {
-    // A clear opening runs all the way through under the top. No painted
-    // floor or fake shadow on the far side of the desk.
+    // Leave the knee space open so the wall and the rear legs remain visible.
     for(const z of [6,69]) {
       shadow(25,18,z,16);
       box(25,182,18,74,z,z+16,oak,art(25,182,18,74));
@@ -341,7 +343,6 @@ function buildProp(item,active,skins) {
       for(const y of [78,90])face([[x,y,u],[x,y,v],[x,y+5,v],[x,y+5,u]],'e4d0a2',.84);
       face([[x,109,u],[x,125,v],[x,169,v],[x,153,u]],art(66,64,125,26),.84);
     }
-    for(const x of [67,188])box(x,66,3,171,-1,1,dark);
   } else if(['door','keypad','exit'].includes(kind)) {
     const pad=kind==='keypad',exit=kind==='exit';
     box(62,43,132,213,0,4,dark,black);

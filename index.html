@@ -44,6 +44,7 @@
   <script defer src="./levels.js"></script>
   <script defer src="./inspection.js"></script>
   <script defer src="./shelter.js"></script>
+  <script defer src="./microphone.js"></script>
   <script defer src="./game.js"></script>
   <script defer src="./settings.js"></script>
   <script defer src="./controls.js"></script>
@@ -51,6 +52,7 @@
 <body>
   <svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
+      <symbol id="mic-icon" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></symbol>
       <symbol id="audio-on" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a5.5 5.5 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
       <symbol id="audio-off" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
       <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
@@ -80,6 +82,11 @@
       </header>
       <div id="objective"></div>
       <div id="stamina"><i></i></div>
+      <button type="button" class="mic-meter" id="mic-hud" aria-label="마이크 켜기" aria-keyshortcuts="V" aria-pressed="false">
+        <svg class="icon mic-symbol" aria-hidden="true"><use href="#mic-icon"/><path class="mic-muted" d="m3 3 18 18"/></svg>
+        <span class="mic-rail" aria-hidden="true"><i></i></span>
+        <b id="mic-value">OFF</b><kbd>V</kbd>
+      </button>
       <div id="pad" aria-label="이동 조이스틱"><i></i></div>
       <button id="run" aria-pressed="false">달리기</button>
       <button id="use">조사</button>
@@ -163,7 +170,9 @@
         <li>터치 화면에서는 왼쪽 조이스틱으로 이동하고, 오른쪽을 쓸어 시선을 돌리세요.</li>
       </ul>
       <p>구역 진입 후 15초가 지나거나 첫 단서를 얻는 순간 무언가 깨어납니다. 뛰면 멀리서도 발소리를 듣습니다. 서재 괴물은 발소리가 없으니 울음에 귀 기울이세요.</p>
-      <p>노란 테이프가 붙은 사물함 문 앞이나 책상 양쪽에서 E 키나 조사 버튼으로 숨으세요. 다시 누르면 나옵니다. 숨는 모습을 들키면 끌려나옵니다.</p>
+      <p>가까운 벽 너머에서도 발소리가 들립니다. V 키나 오른쪽 아래 마이크 버튼으로 주변 소리 감지를 켤 수 있습니다. 흰 선을 넘는 소리에 주의하세요.</p>
+      <p>식당의 여섯 다리 괴물은 시야가 좁지만 마이크 소리는 구역 어디에서든 듣습니다. 출구의 거인은 눈을 떼면 2초 만에 최고 속도에 도달합니다.</p>
+      <p>노란 테이프가 붙은 사물함이나 책상 앞에서 E 키나 조사 버튼으로 숨으세요. 다시 누르면 나옵니다. 숨는 모습을 들키면 끌려나옵니다.</p>
       <p>숨은 최대 2.8초만 참을 수 있습니다. 타이밍 안내는 처음 한 번만 나옵니다. 괴물이 발을 딛고 고개를 들이미는 순간부터 몸을 돌려 물러설 때까지 스페이스바나 숨 참기 버튼을 누르세요. 떠난 척하다 돌아올 수도 있습니다.</p>
       <p>잡히면 3.5초 안에 스페이스바나 화면의 저항 버튼을 연타하세요. 잡힐수록 저항하기 어려워지고 다섯 번째부터는 벗어날 수 없습니다. 실패하면 목숨을 하나 잃습니다. 목숨은 세 개입니다.</p>
       <form method="dialog"><button class="primary" id="help-close">닫기</button></form>
@@ -182,6 +191,24 @@
         <input id="view-bob" type="range" min="0" max="100" step="5" value="70" aria-describedby="bob-info">
         <p id="bob-info">걷거나 뛸 때의 흔들림을 0%로 끌 수 있습니다.</p>
       </div>
+      <section class="mic-settings" aria-labelledby="mic-title">
+        <div class="mic-head">
+          <h3 id="mic-title">마이크 소리 감지</h3>
+          <button type="button" id="mic-switch" aria-pressed="false">마이크 켜기</button>
+        </div>
+        <div id="mic-test" class="mic-meter" role="meter" aria-label="마이크 입력 크기" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <svg class="icon mic-symbol" aria-hidden="true"><use href="#mic-icon"/><path class="mic-muted" d="m3 3 18 18"/></svg>
+        <span class="mic-rail" aria-hidden="true"><i></i></span>
+          <b id="mic-test-value">OFF</b>
+        </div>
+        <p id="mic-status" role="status"></p>
+        <div class="setting">
+          <label for="mic-gate">감지 기준</label>
+          <output id="gate-value" for="mic-gate">35%</output>
+          <input id="mic-gate" type="range" min="10" max="90" step="5" value="35" aria-describedby="mic-info">
+          <p id="mic-info">잡음이 계속 잡히면 기준을 높이세요. 소리 크기만 기기에서 측정하며 녹음하거나 전송하지 않습니다.</p>
+        </div>
+      </section>
       <div class="settings-actions">
         <button id="reset-settings">기본값</button>
         <button id="close-settings" class="primary">완료</button>

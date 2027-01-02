@@ -5,7 +5,8 @@ const preferences=(()=>{
   const panel=byId('settings');
   const bindings=[
     ['sensitivity',byId('mouse-sensitivity'),byId('sensitivity-value')],
-    ['bob',byId('view-bob'),byId('bob-value')]
+    ['bob',byId('view-bob'),byId('bob-value')],
+    ['micGate',byId('mic-gate'),byId('gate-value')]
   ];
   const values={};
   let saved;
@@ -16,6 +17,7 @@ const preferences=(()=>{
       ?Math.max(min,Math.min(max,min+step*Math.round((value-min)/step)))
       :Number(input.defaultValue);
     values[name]=percent;
+    if(name==='micGate')roomMic.setThreshold(percent);
     input.value=String(percent);
     input.setAttribute('aria-valuetext',percent+'%');
     input.style.setProperty('--fill',100*(percent-min)/(max-min)+'%');

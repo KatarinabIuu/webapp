@@ -36,8 +36,10 @@ test('a nearby step is stronger than a distant one and a sprint carries farther'
 test('a corner muffles the footfall, and silence leaves a fixed search target',()=>{
   const corner=['############','#..........#','#..#.......#','#..#.......#','############'];
   const p={x:4.5,y:2.5},a=listener(corner);
-  assert.equal(a.hearStep(p,false),0);
+  const walk=a.hearStep(p,false);
+  assert.ok(walk>0 && walk<listener().hearStep(p,false));
   const soft=a.hearStep(p,true);
+  assert.ok(soft>walk);
   assert.ok(soft>0&&soft<listener().hearStep(p,true));
   const target=[a.gx,a.gy];
   p.x=8.5;

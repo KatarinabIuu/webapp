@@ -7,7 +7,7 @@ const {join}=require('node:path');
 const {createContext,runInContext}=require('node:vm');
 const read=name=>readFileSync(join(__dirname,'..',name),'utf8');
 const html=read('index.html');
-const scripts=['furniture','stalker','puzzles','game','settings','controls'].map(s=>read(s+'.js')).join('\n');
+const scripts=['furniture','stalker','puzzles','microphone','game','settings','controls'].map(s=>read(s+'.js')).join('\n');
 function page({storage=new Map(),reduce=false}={}) {
   const elements=new Map(),timers=new Map();
   let id=0;
@@ -157,4 +157,43 @@ test('library footfalls stay off during decoder fallback while the player still 
   assert.deepEqual(Array.from(js('sounds')),['player']);
   js("level.id='B1';lastStep=-2;stepWorld(.04)");
   assert.deepEqual(Array.from(js('sounds')),['player','basement']);
+});
+
+test('only the noise threshold persists and restoring defaults never opens a microphone',()=>{
+  const storage=new Map();
+  const p=page({storage});
+  change(p.get('mic-gate'),74);
+  const q=page({storage});
+  assert.equal(q.js('roomMic.threshold'),.75);
+  assert.equal(q.get('gate-value').textContent,'75%');
+  assert.equal(q.js('roomMic.state'),'off');
+  q.get('reset-settings').onclick();
+  assert.equal(q.js('roomMic.threshold'),.35);
+  assert.equal(q.js('roomMic.state'),'off');
+  assert.equal(page({storage}).js('preferences.micGate'),35);
+});
+
+test('game audio mute does not silence player footsteps or a mic pulse during map reading',()=>{
+  const {js,live}=page();live();
+  js(`
+    audio.muted=true;
+    level.grid=['##########','#...#....#','#...#....#','#........#','##########'];
+    enemy=new Stalker(level.grid,1.75,()=>.8,'restaurant');
+    Object.assign(enemy,{active:true,x:3.5,y:1.5,a:0,facing:0,headFacing:0,mode:'patrol'});
+    enemy.target(2.5,1.5);
+    Object.assign(player,{x:5.5,y:1.5,a:0});
+    held.add('KeyW');
+    loop(50);
+  `);
+  assert.ok(js('enemy.mode==="search" && !enemy.visible && !enemy.voiceTrail'));
+  assert.ok(js('enemy.gx===player.x && walkDistance>0'));
+  js(`
+    player.x=8.5;
+    atlas.open=true;
+    roomMic.sample=(now,playing)=>playing?.72:0;
+    loop(100);
+  `);
+  assert.ok(js('player.x===8.5 && enemy.voiceTrail && enemy.gx===8.5'));
+  js('help.open=true;player.x=7.5;loop(500)');
+  assert.equal(js('enemy.gx'),8.5);
 });

@@ -13,8 +13,8 @@ const api={Math,gameState:{flags:{}},makeFixture(){
   return {getContext:()=>({getImageData:()=>({data})})};
 }};
 for(const name of scripts.match(/\b(?:handle|open)[A-Z]\w+/g))api[name]=()=>{};
-const {levels,buildLevel,Stalker,clearLine,shelterEntrance,behindFixture,PropView}=
-  runInNewContext(scripts+'\n({levels,buildLevel,Stalker,clearLine,shelterEntrance,behindFixture,PropView})',api);
+const {levels,buildLevel,Stalker,clearLine,PropView}=
+  runInNewContext(scripts+'\n({levels,buildLevel,Stalker,clearLine,PropView})',api);
 
 test('both actors fit on the original routes, with a clear path to every puzzle and refuge',()=>{
   for(const id in levels){
@@ -29,8 +29,11 @@ test('both actors fit on the original routes, with a clear path to every puzzle 
       for(const j of s.links[i])assert.ok(s.links[j].includes(i));
     }
     for(const o of l.fixtures){
-      const step=o.body.island?2:1;
-      const x=o.x+.5+step*o.dx,y=o.y+.5+step*o.dy;
+      const x=o.x+.5+o.dx,y=o.y+.5+o.dy;
+      assert.equal(o.body.ox,o.x+.5+o.dx/2);
+      assert.equal(o.body.oy,o.y+.5+o.dy/2);
+      assert.equal(g[o.y][o.x],'#');
+      assert.ok(o.body.length>=20 && o.body.width>=90);
       assert.ok(s.distance[s.cell(x,y)]>=0 && clearLine(g,x,y,o.cx,o.cy),id+' '+o.label);
       if(o.body.flat)assert.ok(g.furniture.open(o.body.tx,o.body.ty,.19));
       else assert.ok(!g.furniture.open(o.body.tx,o.body.ty,0));
@@ -38,52 +41,41 @@ test('both actors fit on the original routes, with a clear path to every puzzle 
   }
 });
 
-test('a locker blocks sight, a desk permits sight, neither permits grabbing or walking through',()=>{
+test('the camera can see over a desk but not through a locker, and both stop movement',()=>{
   const l=buildLevel('B2'),g=l.grid;
-  for(const o of l.shelters.filter(o=>o.body.island)) {
+  for(const o of l.shelters) {
     const {tx,ty,tall}=o.body;
-    const x=tx+o.dx*.5,y=ty+o.dy*.5,u=tx-o.dx*.5,v=ty-o.dy*.5;
-    assert.equal(clearLine(g,x,y,u,v),!tall);
-    assert.equal(behindFixture(o,u,v),tall);
+    const x=o.cx+o.dx*.32,y=o.cy+o.dy*.32;
+    assert.equal(clearLine(g,x,y,tx,ty),!tall);
+    assert.ok(g.furniture.open(x,y,.19));
     const s=new Stalker(g,l.speed,()=>.3);
-    Object.assign(s,{active:true,x,y,mode:'chase',a:Math.PI,facing:Math.PI,headFacing:Math.PI});
-    assert.equal(s.canWalk(u,v),false);
-    assert.ok(!s.links[s.cell(x,y)].includes(s.cell(u,v)));
-    s.target(u,v);
-    let detour=false;
-    for(let t=0;t<280&&!s.caught;t++){
-      s.update(.025,{x:u,y:v});
-      assert.ok(g.furniture.open(s.x,s.y,.189));
-      if(Math.abs(s.y-ty)>o.body.width/512)detour=true;
-    }
-    assert.ok(s.caught&&detour);
+    Object.assign(s,{x,y});
+    assert.equal(s.canWalk(tx,ty),false);
+    assert.equal(g.furniture.crosses(x,y,tx,ty),true);
+    assert.equal(g.furniture.open(o.cx+.13*o.dx,o.cy+.13*o.dy,.185),false);
   }
 });
 
 test('the pursuer reaches each real opening and the player has room to exit on the same side',()=>{
   for(const id in levels){
     const l=buildLevel(id),g=l.grid;
-    for(const o of l.shelters){
-      for(const side of o.kind==='hideDesk'&&o.body.island?[1,-1]:[1]){
-        const x=o.body.tx+o.dx*side*.5,y=o.body.ty+o.dy*side*.5;
-        const entry=shelterEntrance(o,x,y);
-        assert.ok(entry.dx===side*o.dx&&entry.dy===side*o.dy);
-        for(const d of [.19,.46,.48]){
-          const u=entry.cx+entry.dx*d,v=entry.cy+entry.dy*d;
-          assert.ok(g.furniture.open(u,v,.19));
-          for(const a of [-.19,.19])for(const b of [-.19,.19])
-            assert.equal(g[Math.floor(v+b)][Math.floor(u+a)],'.');
-        }
-        const s=new Stalker(g,l.speed,()=>0);
-        Object.assign(s,{active:true,x:l.start[0],y:l.start[1],mode:'chase',a:0,facing:0,headFacing:0});
-        s.target(x,y);s.beginHide({x,y},entry);
-        assert.ok(s.startInspection());
-        for(let i=0;i<2400&&!s.peek;i++){
-          s.updateHidden(.025,false);
-          assert.ok(g.furniture.open(s.x,s.y,.189));
-        }
-        assert.ok(s.peek,id+' '+o.i+' / '+side);
+    for(const entry of l.shelters){
+      const x=entry.cx+entry.dx*.3,y=entry.cy+entry.dy*.3;
+      for(const d of [.19,.46,.48]){
+        const u=entry.cx+entry.dx*d,v=entry.cy+entry.dy*d;
+        assert.ok(g.furniture.open(u,v,.19));
+        for(const a of [-.19,.19])for(const b of [-.19,.19])
+          assert.equal(g[Math.floor(v+b)][Math.floor(u+a)],'.');
       }
+      const s=new Stalker(g,l.speed,()=>0);
+      Object.assign(s,{active:true,x:l.start[0],y:l.start[1],mode:'chase',a:0,facing:0,headFacing:0});
+      s.target(x,y);s.beginHide({x,y},entry);
+      assert.ok(s.startInspection());
+      for(let i=0;i<2400&&!s.peek;i++){
+        s.updateHidden(.025,false);
+        assert.ok(g.furniture.open(s.x,s.y,.189));
+      }
+      assert.ok(s.peek,id+' '+entry.i);
     }
   }
 });

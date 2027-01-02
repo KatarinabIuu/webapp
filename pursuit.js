@@ -96,7 +96,10 @@ function drawWalker(ctx,profile,stalker,time,distance,light=.85,body=0,attack=0,
   const rush=clamp01(stalker.rush||0);
   const weight=attack?1:stalker.strideWeight??1;
   // Transfer weight onto the leading foot before the first sprint pose.
-  const run=chasing&&!reaction ? (.64+.36*rush)*ramp(weight,0,.85) : 0;
+  const gait=kind==='exit'&&!attack&&Number.isFinite(stalker.giantSpeed)
+    ? ramp(stalker.giantSpeed,playerPace.walk,playerPace.run)
+    : chasing ? .64+.36*rush : crawler&&stalker.voiceTrail ? .49 : 0;
+  const run=reaction?0:gait*ramp(weight,0,.85);
   if(!attack)shadowAt(ctx,0,0,basement?.5:crawler?.41:.33,.072,.83);
   // One map tile corresponds to 116 texels at close range. In the distance
   // sample down smoothly to avoid a shimmer on the silhouette while turning.

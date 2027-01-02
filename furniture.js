@@ -1,6 +1,6 @@
 // Dimensions are in the same 256 units per bay as the original artwork.
-// A free-standing piece straddles an edge BETWEEN navigation nodes. Both
-// aisles remain usable. In a one-cell aisle choose a shallower cabinet.
+// The rear plane touches the wall. Keep 0.19 of clearance on each
+// original centre line, even if the opposing wall also has a cabinet.
 const useRange=1.72;
 const furnishing={
   hideLocker:[112,92,'locker'],hideDesk:[224,94,'table'],
@@ -15,15 +15,12 @@ function placeFurniture(grid,items) {
   for(const item of items){
     const {x,y,dx,dy,kind}=item;
     const [width,depth,type]=furnishing[kind];
-    const loose=type==='locker'||type==='table';
-    const island=loose && grid[y+2*dy]?.[x+2*dx]==='.';
-    const length=loose&&!island?Math.min(65,depth):depth;
-    const back=island?1-length/512:type==='floor'?.38:loose?.025:.004;
-    const ox=x+.5+dx*(.5+back),oy=y+.5+dy*(.5+back);
+    const length=type==='floor'?depth:Math.min(76,depth);
+    const ox=x+.5+dx*.5,oy=y+.5+dy*.5;
     const fx=ox+dx*length/256,fy=oy+dy*length/256;
     const tx=(ox+fx)*.5,ty=(oy+fy)*.5;
     const halfX=(dx?length:width)/512,halfY=(dy?length:width)/512;
-    item.body={ox,oy,tx,ty,width,length,depth,island,
+    item.body={ox,oy,tx,ty,width,length,depth,
       minX:tx-halfX,maxX:tx+halfX,minY:ty-halfY,maxY:ty+halfY,
       tall:type==='locker'||type==='tall',flat:type==='floor',
       low:type==='table'||type==='floor'||kind==='toilet'};
@@ -62,18 +59,4 @@ function placeFurniture(grid,items) {
 function fixtureDistance(item,x,y) {
   const b=item.body;
   return Math.hypot(Math.max(b.minX-x,x-b.maxX,0),Math.max(b.minY-y,y-b.maxY,0));
-}
-function behindFixture(item,x,y) {
-  const b=item.body;
-  return b.island && b.tall && (x-b.tx)*item.dx+(y-b.ty)*item.dy<-.04;
-}
-
-// Enter a free-standing desk through either side of its open knee space.
-// The inspection and the exit use the same opening as the player.
-function shelterEntrance(item,x,y) {
-  const b=item.body;
-  if(item.kind==='hideDesk' && b.island && (x-b.tx)*item.dx+(y-b.ty)*item.dy<0) {
-    return {...item,cx:b.ox-item.dx*.008,cy:b.oy-item.dy*.008,dx:-item.dx,dy:-item.dy};
-  }
-  return item;
 }

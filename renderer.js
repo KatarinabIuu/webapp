@@ -68,7 +68,7 @@ class CorridorView {
     this.props=new PropView(level,this.lightMap);
     this.lamps=new Uint8Array(level.w*level.h);
     for(const key of level.lamps) this.lamps[key]=1;
-    const mounted=new Set(level.fixtures.filter(o=>!o.body.island).map(o=>(o.y*level.w+o.x)+o.face));
+    const mounted=new Set(level.fixtures.map(o=>(o.y*level.w+o.x)+o.face));
     this.walls=[];
     for(let face of ['N','E','S','W']) {
       const wall=[];

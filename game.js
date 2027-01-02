@@ -181,7 +181,7 @@ function changeRoom(id) {
   warmEncounter(id);
   level=id==='B2'?readyLevel:buildLevel(id);
   if(view.level!==level)view.load(level);
-  enemy=new Stalker(level.grid,level.speed);
+  enemy=new Stalker(level.grid,level.speed,Math.random,encounters[roomMonsters[id]].kind);
   sinceEntry=grace=0;
   placePlayer(from);
   audio.stopSad();
@@ -200,7 +200,7 @@ function changeRoom(id) {
 // a slow device, after a dropped frame or during a diagonal sprint.
 function movePlayer(forward,strafe,seconds,running) {
   const cos=Math.cos(player.a),sin=Math.sin(player.a), r=.185;
-  const step=(running?3.1:1.85)*seconds/Math.max(1,Math.hypot(forward,strafe));
+  const step=(running?playerPace.run:playerPace.walk)*seconds/Math.max(1,Math.hypot(forward,strafe));
   const count=Math.max(1,Math.ceil(step/.085));
   const dx=(forward*cos-strafe*sin)*step/count;
   const dy=(forward*sin+strafe*cos)*step/count;
@@ -225,7 +225,6 @@ function interact(ratio=.5,row=null) {
   if(!picked) return;
   const {item,distance}=picked;
   if(distance>useRange) {showToast(item.label+'에 더 가까이 다가가세요.');return;}
-  if(behindFixture(item,player.x,player.y)){showToast('문이 있는 쪽으로 돌아가세요.');return;}
   // A pickup, switch or hint keeps the current stride. The action itself
   // takes ownership of input only if it opens a dialog or enters cover.
   item.action();
@@ -240,8 +239,7 @@ function updateHud() {
     byId('objective').textContent=goal;
   }
   const hit=view.pick(), near=hit && hit.distance<=useRange;
-  const rear=near && behindFixture(hit.item,player.x,player.y);
-  const text=hit && hit.distance<4.6 ? hit.item.label + (rear?' · 앞쪽으로':!near?' · 접근':'') : '';
+  const text=hit && hit.distance<4.6 ? hit.item.label + (!near?' · 접근':'') : '';
   if(text!==previousHint) {
     previousHint=text;
     byId('prompt').hidden=!text;
@@ -335,7 +333,7 @@ function viewMotion(moved,fast,dt) {
   return (Math.sin(stepPhase*Math.PI*2)*bobAmplitude+exposure*.0025*Math.sin(clock*14))*preferences.bob/100;
 }
 
-function stepWorld(dt,elapsed=dt) {
+function stepWorld(dt,elapsed=dt,voice=0) {
   const input=usingObject()?{turn:0,forward:0,strafe:0,run:false}:readControls();
   player.a+=input.turn*dt*2.27;
   const running=!shelter&&input.run&&!winded&&stamina>0;
@@ -367,7 +365,13 @@ function stepWorld(dt,elapsed=dt) {
   trySpawn();
   let pressure=0;
   const before=enemy.strideTravel;
-  if(shelter?stepShelter(dt):enemy.active&&enemy.update(dt,player,footfall)) {
+  if(voice>0&&enemy.active)enemy.hearVoice(player,voice);
+  const camera=enemy.kind==='exit'?{
+    halfWidth:view.canvas.width/(2*view.focal),
+    running:fast,covered:usingObject(),elapsed
+  }:undefined;
+  if(shelter&&enemy.active&&camera)enemy.watch(player,elapsed,camera);
+  if(shelter?stepShelter(dt):enemy.active&&enemy.update(dt,player,footfall,camera)) {
     caught();
     return;
   }
@@ -401,14 +405,19 @@ function stepWorld(dt,elapsed=dt) {
 let lastFrame=0,slowFrames=0;
 function loop(now) {
   requestAnimationFrame(loop);
-  if(!worldRuns()) {audio.creature?.pause();lastFrame=now;return;}
+  if(!worldRuns()) {
+    roomMic.sample(now,false,byId('settings').open);
+    audio.creature?.pause();
+    lastFrame=now;
+    return;
+  }
   const delta=now-lastFrame;
   if(delta<1000/62) return;
   lastFrame=now;
   const dt=Math.min(.065,delta/1000);
   clock+=dt;
   const started=performance.now();
-  stepWorld(dt,delta/1000);
+  stepWorld(dt,delta/1000,roomMic.sample(now,true,false));
   const cost=performance.now()-started;
   slowFrames=cost>25?slowFrames+1:Math.max(0,slowFrames-1);
   if(slowFrames>10 && view.quality>.5) {
@@ -419,6 +428,7 @@ requestAnimationFrame(loop);
 window.addEventListener('resize',()=>{view.resize();if(shelter)drawShelter();else if(level)view.draw(player,enemy,clock);});
 
 function showEndScreen(id) {
+  roomMic.stop();
   freeMouse();releaseControls();
   audio.stopBGM();
   audio.stopSad();
